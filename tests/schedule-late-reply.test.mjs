@@ -24,3 +24,20 @@ test('late errors distinguish rolled back save from unknown outcome and keep old
 test('read timeout never starts a delayed automatic publish, and new month load clears feedback',async()=>{
  const h=managementHarness();await h.api.load();await h.reply(h.sent[0],published());h.click('publish');const r=h.sent[1];h.expire();await h.reply(r,sheetReply(published()),'SCHEDULE_SHEET_READY');assert.equal(h.sent.length,2);assert.match(h.n('publish-result').textContent,/この操作では公開していません/);h.n('month').value='2026-12';await h.api.load();assert.equal(h.n('publish-result').textContent,'');
 });
+
+test('publish spinner spans the preview, publish, and late reply without sending again',async()=>{
+ const h=managementHarness(), waiting=()=>{const a=h.n('status').getAttribute('data-publish-waiting'),b=h.n('publish-result').getAttribute('data-publish-waiting');assert.equal(a,b);assert.equal(h.n('publish').getAttribute('data-publish-waiting'),b);return b;};
+ assert.equal(waiting(),'false');await h.api.load();assert.equal(waiting(),'false');await h.reply(h.sent[0],published());
+ h.click('publish');assert.equal(waiting(),'true');assert.match(h.n('status').textContent,/この画面のまま/);
+ await h.reply(h.sent[1],sheetReply(published()),'SCHEDULE_SHEET_READY');assert.equal(waiting(),'true');
+ h.expire();assert.equal(waiting(),'true');assert.match(h.n('publish-result').textContent,/この画面のまま/);
+ await h.reply(h.sent[2],published(3),'SCHEDULE_SAVED');assert.equal(waiting(),'false');assert.equal(h.sent.length,3);
+});
+test('publish spinner stops when preview expires, server responds, or page departs',async()=>{
+ const waiting=h=>h.n('publish-result').getAttribute('data-publish-waiting');
+ const preview=managementHarness();await preview.api.load();await preview.reply(preview.sent[0],published());preview.click('publish');preview.expire();
+ assert.equal(waiting(preview),'false');assert.equal(preview.sent.length,2);
+ const error=await saving();error.expire();assert.equal(waiting(error),'true');await error.reply(error.sent[2],null,'SCHEDULE_UNAVAILABLE');
+ assert.equal(waiting(error),'false');assert.equal(error.n('retry').hidden,false);
+ const left=await saving();left.expire();left.depart();assert.equal(waiting(left),'false');assert.equal(left.sent.length,3);
+});

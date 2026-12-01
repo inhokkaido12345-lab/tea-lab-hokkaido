@@ -141,3 +141,28 @@
 @media print {
  #schedule-report .schedule-matrix,#schedule-report .schedule-matrix * { print-color-adjust:exact; -webkit-print-color-adjust:exact; }
 }
+
+/* 公開リクエストの返信待ち。動きを減らす設定では静止した目印にする。 */
+:is(#schedule-management-status,#schedule-management-publish-result)[data-publish-waiting="true"] {
+  display:flex; align-items:flex-start; gap:.55em;
+}
+:is(#schedule-management-status,#schedule-management-publish-result)[data-publish-waiting="true"]::before {
+  content:""; box-sizing:border-box; flex:0 0 1em; height:1em; margin-top:.25em;
+  border:2px solid currentColor; border-inline-end-color:transparent; border-radius:50%;
+  animation:schedule-publish-spin .85s linear infinite;
+}
+@keyframes schedule-publish-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) {
+  :is(#schedule-management-status,#schedule-management-publish-result)[data-publish-waiting="true"]::before { animation:none; }
+}
+#schedule-management-publish[data-publish-waiting="true"] {
+  display:inline-flex; align-items:center; gap:.55em;
+}
+#schedule-management-publish[data-publish-waiting="true"]::before {
+  content:""; box-sizing:border-box; flex:0 0 1em; height:1em;
+  border:2px solid currentColor; border-inline-end-color:transparent; border-radius:50%;
+  animation:schedule-publish-spin .85s linear infinite;
+}
+@media (prefers-reduced-motion:reduce) {
+  #schedule-management-publish[data-publish-waiting="true"]::before { animation:none; }
+}
