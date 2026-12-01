@@ -6,8 +6,12 @@ function addSecond(h){h.click('add-session');const card=h.n('sessions').children
 test('employee correction only submits SELF and cannot select the approval queue',async()=>{
  const h=dayChangeHarness({audience:'employee'});assert.equal(h.editor.selectRequest('EMP030','chg_'+'c'.repeat(32)),false);
  for(const mode of ['DIRECT','REVIEW']){h.n('mode').value=mode;h.n('group').value='chg_'+'c'.repeat(32);h.click('preview');assert.equal(h.sent.length,0);}
- h.n('mode').value='SELF';h.click('preview');assert.equal(h.sent[0].mode,'SELF');assert.equal(h.sent[0].employeeCode,'');
- await h.reply(h.sent[0]);h.click('commit');assert.equal(h.sent[1].mode,'SELF');await h.reply(h.sent[1],'CHANGE_REQUESTED');assert.match(h.n('status').textContent,/承認待ち/);
+ h.n('mode').value='SELF';h.click('preview');assert.equal(h.sent.length,0);assert.match(h.n('review').textContent,/申請内容（保存前）/);assert.equal(h.n('commit').disabled,false);
+ h.n('out').value='tampered without input';h.click('commit');h.click('commit');assert.equal(h.sent.length,1);const r=h.sent[0];
+ assert.equal(r.mode,'SELF');assert.equal(r.command,'selfSubmit');assert.equal(r.employeeCode,'');assert.equal(r.revision,undefined);assert.equal(r.clockOut,'2026-11-01T09:00:00.000Z');
+ assert.equal(h.n('status').attributes['aria-busy'],'true');assert.doesNotMatch(h.n('status').textContent,/承認待ち/);
+ await h.reply(r,'CHANGE_REQUESTED',{mac:'0'.repeat(64)});assert.equal(h.n('receipt').textContent,'');assert.equal(h.n('commit').disabled,true);
+ await h.reply(r,'CHANGE_REQUESTED');assert.match(h.n('status').textContent,/承認待ち/);assert.equal(h.n('receipt').textContent,'申請番号: '+r.groupId);assert.equal(h.n('status').attributes['aria-busy'],'false');
 });
 
 test('admin correction locks before verification, excludes SELF and retains DIRECT and REVIEW',async()=>{
@@ -91,4 +95,24 @@ test('latest review commits only after signed preview and confirmation; unknown 
  h.window.confirm=()=>false;h.click('commit');assert.equal(h.sent.length,1);h.window.confirm=()=>true;h.click('commit');assert.equal(h.sent[1].command,'latestCommit');
  [...h.timers.values()][0]();assert.equal(h.n('employee').disabled,true);assert.equal(h.editor.selectRequest('EMP030','chg_'+'f'.repeat(32)),false);
  h.click('preview');assert.equal(h.sent[2].command,'latestPreview');assert.equal(h.sent[2].groupId,h.sent[0].groupId);await h.reply(h.sent[2],'CHANGE_APPLIED');assert.equal(h.n('commit').disabled,true);
+});
+
+test('employee input edits invalidate a local preview without sending',()=>{
+ const h=dayChangeHarness({audience:'employee'});h.click('preview');h.n('reason').value='updated';h.n('reason').events.input();h.click('commit');
+ assert.equal(h.sent.length,0);assert.equal(h.n('review').hidden,true);
+});
+test('employee unknown submission checks the same operation by read only; a retry is explicit and reuses the immutable input',async()=>{
+ const h=dayChangeHarness({audience:'employee'});h.click('preview');h.click('commit');const [first]=h.sent;[...h.timers.values()][0]();
+ assert.equal(h.n('out').disabled,true);assert.match(h.n('preview').textContent,/申請結果/);h.click('commit');assert.equal(h.sent.length,1);
+ h.click('preview');const [,check]=h.sent;assert.equal(check.command,'preview');assert.equal(check.groupId,first.groupId);assert.equal(check.clockOut,first.clockOut);assert.notEqual(check.nonce,first.nonce);
+ await h.reply(first,'CHANGE_REQUESTED');assert.equal(h.n('receipt').textContent,'');
+ await h.reply(check,'CHANGE_READY');assert.equal(h.sent.length,2);assert.match(h.n('commit').textContent,/同じ申請/);assert.equal(h.n('out').disabled,true);
+ h.n('out').value='17:00';h.click('commit');const [,,retry]=h.sent;assert.equal(retry.command,'selfSubmit');assert.equal(retry.groupId,first.groupId);assert.equal(retry.clockOut,first.clockOut);assert.notEqual(retry.responseKey,first.responseKey);
+ await h.reply(retry,'CHANGE_REQUESTED');assert.match(h.n('status').textContent,/承認待ち/);
+});
+test('employee recovery receipt ends unknown state without another write; explicit refusal permits a new preview',async()=>{
+ const h=dayChangeHarness({audience:'employee'});h.click('preview');h.click('commit');await h.reply(h.sent[0],'CHANGE_UNAVAILABLE');
+ h.click('preview');await h.reply(h.sent[1],'CHANGE_REQUESTED');assert.equal(h.sent.length,2);assert.match(h.n('receipt').textContent,/申請番号/);assert.equal(h.n('commit').disabled,true);
+ const k=dayChangeHarness({audience:'employee'});k.click('preview');k.click('commit');await k.reply(k.sent[0],'CHANGE_INVALID');
+ assert.equal(k.n('reason').disabled,false);assert.equal(k.n('receipt').textContent,'');k.click('preview');assert.equal(k.sent.length,1);assert.equal(k.n('commit').disabled,false);
 });
