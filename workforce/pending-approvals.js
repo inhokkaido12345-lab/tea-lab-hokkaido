@@ -52,7 +52,7 @@
   /** initは無通信。setAllowedで親を開閉し、invalidateで古い一覧/返信を捨てる。 */
   function init(options){
     const n=Object.fromEntries(['section','load','next','list','status','frame'].map(k=>[k,document.getElementById('pending-'+k)]));
-    let allowed=false,stopped=false,pending=null,cursor='',seen=new Set(),uncertain=null,queue=[],notSent=0;
+    let allowed=false,stopped=false,pending=null,cursor='',seen=new Set(),uncertain=null,queue=[],notSent=0,autoCheck=null;
     const outcomes=new Map();
     const selected=new Map(), cards=new Map();
     const panel=document.createElement('div'),commit=document.createElement('button'),check=document.createElement('button'),result=document.createElement('p');
@@ -79,7 +79,17 @@
       result.textContent='承認済み '+saved+'件 ／ 要確認 '+(codes.length-saved-unknown)+'件 ／ 結果未確認 '+unknown+'件'+(notSent?' ／ 未送信 '+notSent+'件':'');
     }
     commit.addEventListener('click',startBatch);
-    check.addEventListener('click',()=>{if(allowed&&!stopped&&!pending&&uncertain)transmit('batchStatus',uncertain);});
+    check.addEventListener('click',()=>{if(allowed&&!stopped&&!pending&&uncertain&&autoCheck===null)transmit('batchStatus',uncertain);});
+    // Only retry the read. Do not replay an approval or send the rest of an interrupted batch.
+    function scheduleResultCheck(batch){
+      if(!batch||autoCheck!==null||!allowed||stopped)return;
+      autoCheck=setTimeout(()=>{
+        autoCheck=null;
+        if(!allowed||stopped||pending||uncertain!==batch){controls();return;}
+        if(!transmit('batchStatus',batch))controls();
+      },Math.max(0,batch.expiresAt-Date.now())+1500);
+      n.status.textContent='承認の応答が届かなかったため、保存結果を自動で確認します。';controls();
+    }
     function showResults(items,batch){
       let saved=0,unknown=0;
       for(const reported of items){
@@ -102,11 +112,11 @@
     function controls(){n.status.setAttribute?.('aria-busy',String(!!pending));n.section.hidden=!allowed;n.load.disabled=!allowed||!!pending||!!uncertain||stopped;n.next.disabled=!allowed||!!pending||!!uncertain||!cursor||stopped;
       panel.hidden=!allowed||(!cards.size&&!uncertain);commit.textContent='選択した'+selected.size+'件を一括承認';
       commit.disabled=!allowed||stopped||!!pending||batchBusy()||!selected.size||!canBatch();
-      check.hidden=!uncertain;check.disabled=!allowed||stopped||!!pending||!uncertain;
+      check.hidden=!uncertain||autoCheck!==null||pending?.command==='batchStatus';check.disabled=check.hidden||!allowed||stopped||!!pending;
       for(const card of cards.values()){card.box.disabled=!allowed||stopped||!!pending||!!uncertain||card.final;card.button.disabled=card.final||batchBusy();}}
     function finish(){if(pending)clearTimeout(pending.timer);pending=null;controls();}
     function invalidate(){if(batchBusy()&&allowed)return;cursor='';seen=new Set();selected.clear();cards.clear();n.list.replaceChildren();n.next.hidden=true;n.status.textContent='承認待ちを確認してください。';result.textContent='';finish();}
-    function setAllowed(value){allowed=value===true;if(!allowed){uncertain=null;queue=[];outcomes.clear();notSent=0;invalidate();}controls();}
+    function setAllowed(value){allowed=value===true;if(!allowed){if(autoCheck!==null)clearTimeout(autoCheck);autoCheck=null;uncertain=null;queue=[];outcomes.clear();notSent=0;invalidate();}controls();}
     function send(next){
       if(!allowed||pending||uncertain||stopped)return;
       if(!next){outcomes.clear();notSent=0;invalidate();}
@@ -119,6 +129,7 @@
       n.status.textContent=command==='pending'?'承認待ちを読み込んでいます。':command==='batchCommit'?'一括承認を処理しています（残り '+(batch.items.length+queue.length)+'件）。':'一括承認の結果を確認しています。';
       const unknown=()=>{if(pending!==request)return;if(batch){showResults(batch.items.map(item=>({groupId:item.groupId,code:outcomes.get(item.groupId)==='CHANGE_APPLIED'?'CHANGE_APPLIED':'CHANGE_PENDING'})),batch);stopQueue();}
         n.status.textContent=batch?'承認の結果を確認できません。再承認せずに結果を確認してください。':'応答を確認できません。一覧を確認し直してください。';finish();
+        if(command==='batchCommit')scheduleResultCheck(uncertain);
       };
       request.timer=setTimeout(unknown,30000);
       const form=document.createElement('form');form.method='POST';form.action=options.gasUrl;form.target='tlhPendingApprovalsFrame';form.hidden=true;
@@ -141,7 +152,10 @@
           n.status.textContent='承認の結果を確認できません。再承認せずに結果を確認してください。';
         }
         finish();
-        if(request.command==='batchCommit'&&queue.length)sendNextChunk();
+        if(request.command==='batchCommit'){
+          if(uncertain)scheduleResultCheck(uncertain);
+          else if(queue.length)sendNextChunk();
+        }
         return;
       }
       if(data.code==='CHANGE_PENDING_READY'){
@@ -158,7 +172,7 @@
             for(const el of [before,after,reason])card.appendChild(el);
             if(typeof options.canBatch==='function'){
               const label=document.createElement('label'),box=document.createElement('input'),caption=document.createElement('span'),status=document.createElement('p');
-              box.type='checkbox';caption.textContent='この申請を一括承認に含める';label.appendChild(box);label.appendChild(caption);card.appendChild(label);card.appendChild(status);
+              label.className='pending-approval-choice';box.type='checkbox';caption.textContent='この申請を一括承認に含める';label.appendChild(box);label.appendChild(caption);card.appendChild(label);card.appendChild(status);
               cards.set(row.groupId,{box,button,result:status,final:false});
               box.addEventListener('change',()=>{if(box.disabled)return;if(box.checked)selected.set(row.groupId,row);else{selected.delete(row.groupId);box.checked=false;}controls();});
             }
