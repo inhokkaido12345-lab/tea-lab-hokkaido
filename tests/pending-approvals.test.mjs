@@ -58,7 +58,7 @@ test('details opt-in falls back to legacy list, v2 malformed reviews fail, selec
  assert.equal(h.n('list').children.length,0);[...h.timers.values()][0]();
  h.click('load');const items=Array.from({length:6},(_,i)=>({...item,groupId:'chg_'+String(i).repeat(32),review}));await h.reply({...v2,totalCount:6,items});
  for(let i=0;i<5;i++)choose(h,i);assert.equal(box(h,5).disabled,false);choose(h,5);assert.match(panel(h).children[0].textContent,/6件/);panel(h).children[0].events.click();
- assert.equal(JSON.parse(h.sent.at(-1).batch).items.length,5);
+ assert.equal(JSON.parse(h.sent.at(-1).batch).items.length,2);
 });
 
 test('partly applied lost reply unlocks on signed not-applied result for the original write deadline',async()=>{
@@ -90,27 +90,28 @@ test('one confirmation handles all 12 explicitly selected requests across pages,
  let confirms=0;const h=pendingApprovalsHarness({canBatch:()=>true,confirm:()=>{confirms++;return true;}});
  await openLargeSelection(h);
  const lists=[];
- for(const size of [5,5,2]){
+ assert.deepEqual([...h.delays.values()],[105000]);
+ for(const size of [2,2,2,2,2,2]){
   assert.equal(h.api.batchBusy(),true);assert.equal(panel(h).children[0].disabled,true);
   const current=lastItems(h);assert.equal(current.length,size);lists.push(...current.map(x=>x.groupId));
   await appliedChunk(h);
  }
  assert.equal(confirms,1);assert.deepEqual(lists,lots.map(x=>x.groupId));assert.equal(h.api.batchBusy(),false);
  assert.match(panel(h).children[2].textContent,/承認済み 12件/);
- assert.equal(h.sent.filter(r=>r.command==='batchCommit').length,3);
+ assert.equal(h.sent.filter(r=>r.command==='batchCommit').length,6);
 });
 test('unknown middle chunk stops remaining requests; checking its receipt never submits another approval',async()=>{
  const h=pendingApprovalsHarness({canBatch:()=>true,confirm:()=>true});
  await openLargeSelection(h);await appliedChunk(h);
  const second=h.sent.at(-1).batch;
  [...h.timers.values()][0]();
- assert.match(panel(h).children[2].textContent,/承認済み 5件.*結果未確認 5件.*未送信 2件/);
+ assert.match(panel(h).children[2].textContent,/承認済み 2件.*結果未確認 2件.*未送信 8件/);
  assert.equal(panel(h).children[1].hidden,true);[...h.timers.values()][0]();
  assert.equal(h.sent.at(-1).command,'batchStatus');assert.equal(h.sent.at(-1).batch,second);
  await appliedChunk(h);
  assert.equal(h.sent.filter(r=>r.command==='batchCommit').length,2);
  assert.equal(h.api.batchBusy(),false);
- assert.match(panel(h).children[2].textContent,/承認済み 10件.*未送信 2件/);
+ assert.match(panel(h).children[2].textContent,/承認済み 4件.*未送信 8件/);
 });
 
 test('normal approval shows the receipt automatically and schedules no check',async()=>{

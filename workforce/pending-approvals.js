@@ -5,14 +5,14 @@
  * 概念: authenticated work queue / progressive disclosure。選択だけでは承認せず、一度の確認で選択全件を順次送信し、結果を1件ずつ表示する。
  * 改造: parse/カードの項目はAttendanceDayChangeの一覧Service/Bridge/テストと同期。
  * 境界: 名前/対象日/申請番号はメモリ/POSTだけ。URL/Storage/ログなし、textContentで表示。
- * 検証: pending-approvals.test.mjs→実GAS連結。一覧は1ページ50件、サーバー通信は1回5件（選択上限なし）、重複/部分返信/古い応答を拒否。
+ * 検証: pending-approvals.test.mjs→実GAS連結。一覧は1ページ50件、サーバー通信は1回2件（選択上限なし）、重複/部分返信/古い応答を拒否。
  */
 (function(global){
   'use strict';
   const ACTION='bridgeAttendanceDayChangeV2',TYPE='TLH_BRIDGE_ATTENDANCE_DAY_CHANGE';
   const labels=Object.freeze({CLOCK_IN:'出勤',CLOCK_OUT:'退勤',BREAK_START:'休憩開始',BREAK_END:'休憩終了'});
   const stamp=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-  const chunkSize=5;
+  const chunkSize=2,writeWindowMs=90000,writeReplyMs=105000,readReplyMs=30000;
   const unknownCodes=new Set(['CHANGE_PENDING','CHANGE_UNAVAILABLE','CHANGE_REVIEW_REQUIRED','WRITE_REVIEW_REQUIRED']);
   const itemCodes=new Set([...unknownCodes,'CHANGE_APPLIED','CHANGE_DAY_CHANGED','CHANGE_NEWER_REQUEST','CHANGE_EMPLOYEE_REQUIRED','CHANGE_NOT_FOUND','CHANGE_BUSY','ENROLLMENT_BUSY','CHANGE_INVALID','TLH_ADMIN_REQUIRED','CHANGE_NOT_ATTEMPTED','CHANGE_NOT_APPLIED','CHANGE_BATCH_EXPIRED']);
   function reviewValid(v){
@@ -71,7 +71,7 @@
       if(!queue.length||pending)return;
       if(!allowed||stopped||uncertain||!canBatch()){stopQueue();return;}
       const items=queue.splice(0,chunkSize);
-      if(!transmit('batchCommit',{version:2,expiresAt:Date.now()+60000,items})) {queue.unshift(...items);stopQueue();}
+      if(!transmit('batchCommit',{version:2,expiresAt:Date.now()+writeWindowMs,items})) {queue.unshift(...items);stopQueue();}
     }
     function stopQueue(){notSent+=queue.length;queue=[];renderSummary();controls();}
     function renderSummary(){
@@ -131,7 +131,7 @@
         n.status.textContent=batch?'承認の結果を確認できません。再承認せずに結果を確認してください。':'応答を確認できません。一覧を確認し直してください。';finish();
         if(command==='batchCommit')scheduleResultCheck(uncertain);
       };
-      request.timer=setTimeout(unknown,30000);
+      request.timer=setTimeout(unknown,command==='batchCommit'?writeReplyMs:readReplyMs);
       const form=document.createElement('form');form.method='POST';form.action=options.gasUrl;form.target='tlhPendingApprovalsFrame';form.hidden=true;
       Object.entries({action:ACTION,command,...(batch?{batch:JSON.stringify(batch)}:{groupId:'',details:'1',cursor:next?cursor:''}),nonce:request.nonce,responseKey:request.key,idToken:proof}).forEach(([name,value])=>{const el=document.createElement('input');el.type='hidden';el.name=name;el.value=value;form.appendChild(el);});
       document.body.appendChild(form);try{if(global.TlhCurrentWorkplace)global.TlhCurrentWorkplace.submit(form);else form.submit();}catch(_e){unknown();}finally{form.remove();}return true;
