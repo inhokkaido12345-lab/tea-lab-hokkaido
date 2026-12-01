@@ -2,17 +2,17 @@
  * 通信表示: aria-busyを実pendingに同期し、CSSだけで回す。成功/失敗/timeout後は停止。認可/送信条件は不変。
  * 管理者の承認待ち一覧。起動時確認後の初回自動/更新読取→署名/DTO検査→変更前後と理由のカード・一括承認。
  * 削除影響: 一覧と一括承認が停止。申請番号入力による承認と保存済み履歴は残る。
- * 概念: authenticated work queue / progressive disclosure。選択だけでは承認せず、明示確認後に結果を1件ずつ表示する。
+ * 概念: authenticated work queue / progressive disclosure。選択だけでは承認せず、一度の確認で選択全件を順次送信し、結果を1件ずつ表示する。
  * 改造: parse/カードの項目はAttendanceDayChangeの一覧Service/Bridge/テストと同期。
  * 境界: 名前/対象日/申請番号はメモリ/POSTだけ。URL/Storage/ログなし、textContentで表示。
- * 検証: pending-approvals.test.mjs→実GAS連結。一覧50件・一括承認5件、重複/部分返信/古い応答を拒否。
+ * 検証: pending-approvals.test.mjs→実GAS連結。一覧は1ページ50件、サーバー通信は1回5件（選択上限なし）、重複/部分返信/古い応答を拒否。
  */
 (function(global){
   'use strict';
   const ACTION='bridgeAttendanceDayChangeV2',TYPE='TLH_BRIDGE_ATTENDANCE_DAY_CHANGE';
   const labels=Object.freeze({CLOCK_IN:'出勤',CLOCK_OUT:'退勤',BREAK_START:'休憩開始',BREAK_END:'休憩終了'});
   const stamp=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-  const limit=5;
+  const chunkSize=5;
   const unknownCodes=new Set(['CHANGE_PENDING','CHANGE_UNAVAILABLE','CHANGE_REVIEW_REQUIRED','WRITE_REVIEW_REQUIRED']);
   const itemCodes=new Set([...unknownCodes,'CHANGE_APPLIED','CHANGE_DAY_CHANGED','CHANGE_NEWER_REQUEST','CHANGE_EMPLOYEE_REQUIRED','CHANGE_NOT_FOUND','CHANGE_BUSY','ENROLLMENT_BUSY','CHANGE_INVALID','TLH_ADMIN_REQUIRED','CHANGE_NOT_ATTEMPTED','CHANGE_NOT_APPLIED','CHANGE_BATCH_EXPIRED']);
   function reviewValid(v){
@@ -52,27 +52,42 @@
   /** initは無通信。setAllowedで親を開閉し、invalidateで古い一覧/返信を捨てる。 */
   function init(options){
     const n=Object.fromEntries(['section','load','next','list','status','frame'].map(k=>[k,document.getElementById('pending-'+k)]));
-    let allowed=false,stopped=false,pending=null,cursor='',seen=new Set(),uncertain=null;
+    let allowed=false,stopped=false,pending=null,cursor='',seen=new Set(),uncertain=null,queue=[],notSent=0;
+    const outcomes=new Map();
     const selected=new Map(), cards=new Map();
     const panel=document.createElement('div'),commit=document.createElement('button'),check=document.createElement('button'),result=document.createElement('p');
     commit.type=check.type='button';check.textContent='一括承認の結果を確認する';result.setAttribute?.('role','status');result.setAttribute?.('aria-live','polite');
     for(const el of [commit,check,result])panel.appendChild(el);n.section.appendChild(panel);
-    const batchBusy=()=>!!uncertain||!!pending?.batch;
+    const batchBusy=()=>!!uncertain||!!pending?.batch||queue.length>0;
     const canBatch=()=>options.canBatch?.()===true;
     function startBatch(){
-      if(!allowed||stopped||pending||uncertain||!selected.size||!canBatch())return;
+      if(!allowed||stopped||pending||batchBusy()||!selected.size||!canBatch())return;
       const rows=[...selected.values()],names=rows.map(row=>row.employeeName+'（'+row.day+'）').join('\n');
       if(!global.confirm?.(names+'\n選択した'+rows.length+'件の打刻訂正を承認しますか？'))return;
-      transmit('batchCommit',{version:2,expiresAt:Date.now()+60000,items:rows.map(row=>Object.freeze({groupId:row.groupId,employeeCode:row.employeeCode,revision:row.review.revision}))});
+      queue=rows.map(row=>Object.freeze({groupId:row.groupId,employeeCode:row.employeeCode,revision:row.review.revision}));
+      outcomes.clear();notSent=0;renderSummary();sendNextChunk();
+    }
+    function sendNextChunk(){
+      if(!queue.length||pending)return;
+      if(!allowed||stopped||uncertain||!canBatch()){stopQueue();return;}
+      const items=queue.splice(0,chunkSize);
+      if(!transmit('batchCommit',{version:2,expiresAt:Date.now()+60000,items})) {queue.unshift(...items);stopQueue();}
+    }
+    function stopQueue(){notSent+=queue.length;queue=[];renderSummary();controls();}
+    function renderSummary(){
+      const codes=[...outcomes.values()],saved=codes.filter(code=>code==='CHANGE_APPLIED').length,unknown=codes.filter(code=>unknownCodes.has(code)).length;
+      result.textContent='承認済み '+saved+'件 ／ 要確認 '+(codes.length-saved-unknown)+'件 ／ 結果未確認 '+unknown+'件'+(notSent?' ／ 未送信 '+notSent+'件':'');
     }
     commit.addEventListener('click',startBatch);
     check.addEventListener('click',()=>{if(allowed&&!stopped&&!pending&&uncertain)transmit('batchStatus',uncertain);});
     function showResults(items,batch){
       let saved=0,unknown=0;
-      for(const item of items){
+      for(const reported of items){
+        const item=outcomes.get(reported.groupId)==='CHANGE_APPLIED'?{...reported,code:'CHANGE_APPLIED'}:reported;
         const card=cards.get(item.groupId),isUnknown=unknownCodes.has(item.code);
         if(isUnknown)unknown++;
-        if(item.code==='CHANGE_APPLIED')saved++;
+        if(item.code==='CHANGE_APPLIED'&&outcomes.get(item.groupId)!=='CHANGE_APPLIED')saved++;
+        outcomes.set(item.groupId,item.code);
         if(card){
           card.final=true;card.box.checked=false;
           card.result.textContent=item.code==='CHANGE_APPLIED'?'承認済み':isUnknown?'結果未確認。再承認しないでください。':['CHANGE_NOT_ATTEMPTED','CHANGE_NOT_APPLIED','CHANGE_BATCH_EXPIRED'].includes(item.code)?'未処理。一覧を更新してください。':'承認されませんでした。一覧を更新して確認してください。';
@@ -81,34 +96,34 @@
       }
       // Keep the exact original batch for read-only result checks, never retry a write here.
       uncertain=unknown?batch:null;
-      result.textContent='承認済み '+saved+'件 ／ 要確認 '+(items.length-saved-unknown)+'件 ／ 結果未確認 '+unknown+'件';
+      renderSummary();
       if(saved)options.onBatchApplied?.();
     }
     function controls(){n.status.setAttribute?.('aria-busy',String(!!pending));n.section.hidden=!allowed;n.load.disabled=!allowed||!!pending||!!uncertain||stopped;n.next.disabled=!allowed||!!pending||!!uncertain||!cursor||stopped;
-      panel.hidden=!allowed||(!cards.size&&!uncertain);commit.textContent='選択した'+selected.size+'件を一括承認（最大'+limit+'件）';
-      commit.disabled=!allowed||stopped||!!pending||!!uncertain||!selected.size||!canBatch();
+      panel.hidden=!allowed||(!cards.size&&!uncertain);commit.textContent='選択した'+selected.size+'件を一括承認';
+      commit.disabled=!allowed||stopped||!!pending||batchBusy()||!selected.size||!canBatch();
       check.hidden=!uncertain;check.disabled=!allowed||stopped||!!pending||!uncertain;
-      for(const [id,card] of cards){card.box.disabled=!allowed||stopped||!!pending||!!uncertain||card.final||(!selected.has(id)&&selected.size>=limit);card.button.disabled=card.final||batchBusy();}}
+      for(const card of cards.values()){card.box.disabled=!allowed||stopped||!!pending||!!uncertain||card.final;card.button.disabled=card.final||batchBusy();}}
     function finish(){if(pending)clearTimeout(pending.timer);pending=null;controls();}
     function invalidate(){if(batchBusy()&&allowed)return;cursor='';seen=new Set();selected.clear();cards.clear();n.list.replaceChildren();n.next.hidden=true;n.status.textContent='承認待ちを確認してください。';result.textContent='';finish();}
-    function setAllowed(value){allowed=value===true;if(!allowed){uncertain=null;invalidate();}controls();}
+    function setAllowed(value){allowed=value===true;if(!allowed){uncertain=null;queue=[];outcomes.clear();notSent=0;invalidate();}controls();}
     function send(next){
       if(!allowed||pending||uncertain||stopped)return;
-      if(!next)invalidate();
+      if(!next){outcomes.clear();notSent=0;invalidate();}
       transmit('pending',null,next);
     }
     function transmit(command,batch,next){
-      const proof=options.liff.getIDToken();if(!proof||global!==global.top||!crypto.subtle){n.status.textContent='LINE本人確認が必要です。';return;}
+      const proof=options.liff.getIDToken();if(!proof||global!==global.top||!crypto.subtle){n.status.textContent='LINE本人確認が必要です。';return false;}
       const random=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)),b=>b.toString(16).padStart(2,'0')).join('');
       const request={command,batch,nonce:random(16),key:random(32)};pending=request;controls();
-      n.status.textContent=command==='pending'?'承認待ちを読み込んでいます。':command==='batchCommit'?'一括承認を処理しています。':'一括承認の結果を確認しています。';
-      const unknown=()=>{if(pending!==request)return;if(batch)uncertain=batch;
+      n.status.textContent=command==='pending'?'承認待ちを読み込んでいます。':command==='batchCommit'?'一括承認を処理しています（残り '+(batch.items.length+queue.length)+'件）。':'一括承認の結果を確認しています。';
+      const unknown=()=>{if(pending!==request)return;if(batch){showResults(batch.items.map(item=>({groupId:item.groupId,code:outcomes.get(item.groupId)==='CHANGE_APPLIED'?'CHANGE_APPLIED':'CHANGE_PENDING'})),batch);stopQueue();}
         n.status.textContent=batch?'承認の結果を確認できません。再承認せずに結果を確認してください。':'応答を確認できません。一覧を確認し直してください。';finish();
       };
       request.timer=setTimeout(unknown,30000);
       const form=document.createElement('form');form.method='POST';form.action=options.gasUrl;form.target='tlhPendingApprovalsFrame';form.hidden=true;
       Object.entries({action:ACTION,command,...(batch?{batch:JSON.stringify(batch)}:{groupId:'',details:'1',cursor:next?cursor:''}),nonce:request.nonce,responseKey:request.key,idToken:proof}).forEach(([name,value])=>{const el=document.createElement('input');el.type='hidden';el.name=name;el.value=value;form.appendChild(el);});
-      document.body.appendChild(form);try{if(global.TlhCurrentWorkplace)global.TlhCurrentWorkplace.submit(form);else form.submit();}catch(_e){unknown();}finally{form.remove();}
+      document.body.appendChild(form);try{if(global.TlhCurrentWorkplace)global.TlhCurrentWorkplace.submit(form);else form.submit();}catch(_e){unknown();}finally{form.remove();}return true;
     }
     n.load.addEventListener('click',()=>send(false));n.next.addEventListener('click',()=>{if(cursor)send(true);});
     global.addEventListener('message',async event=>{
@@ -118,12 +133,16 @@
         if(data.code==='CHANGE_BATCH_READY'){
           const items=batchResults(data.summary,request.batch);if(!items)return;
           showResults(items,request.batch);
+          const stop=uncertain||items.some(item=>['CHANGE_BATCH_EXPIRED','CHANGE_NOT_ATTEMPTED','TLH_ADMIN_REQUIRED','ENROLLMENT_BUSY'].includes(item.code));
+          if(stop)stopQueue();
           n.status.textContent=uncertain?'結果がまだ確定していません。送信から1分以上たってから、再承認せずに結果を確認してください。':'一括承認の結果を表示しました。';
         }else{
-          uncertain=request.batch;
+          showResults(request.batch.items.map(item=>({groupId:item.groupId,code:outcomes.get(item.groupId)==='CHANGE_APPLIED'?'CHANGE_APPLIED':'CHANGE_PENDING'})),request.batch);stopQueue();
           n.status.textContent='承認の結果を確認できません。再承認せずに結果を確認してください。';
         }
-        finish();return;
+        finish();
+        if(request.command==='batchCommit'&&queue.length)sendNextChunk();
+        return;
       }
       if(data.code==='CHANGE_PENDING_READY'){
         const page=parse(data.summary);if(!page||page.items.some(row=>seen.has(row.groupId)))return;
@@ -141,7 +160,7 @@
               const label=document.createElement('label'),box=document.createElement('input'),caption=document.createElement('span'),status=document.createElement('p');
               box.type='checkbox';caption.textContent='この申請を一括承認に含める';label.appendChild(box);label.appendChild(caption);card.appendChild(label);card.appendChild(status);
               cards.set(row.groupId,{box,button,result:status,final:false});
-              box.addEventListener('change',()=>{if(box.disabled)return;if(box.checked&&selected.size<limit)selected.set(row.groupId,row);else{selected.delete(row.groupId);box.checked=false;}controls();});
+              box.addEventListener('change',()=>{if(box.disabled)return;if(box.checked)selected.set(row.groupId,row);else{selected.delete(row.groupId);box.checked=false;}controls();});
             }
           }
           n.list.appendChild(card);seen.add(row.groupId);

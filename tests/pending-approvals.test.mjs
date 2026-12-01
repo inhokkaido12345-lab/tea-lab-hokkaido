@@ -51,13 +51,13 @@ test('after a missing reply check status without resending, retaining the batch 
  assert.equal(h.api.batchBusy(),false);assert.equal(h.sent.filter(r=>r.command==='batchCommit').length,1);
  h.handlers.pagehide();assert.equal(h.n('list').children.length,0);
 });
-test('details opt-in falls back to legacy list, v2 malformed reviews fail, selection limited to five',async()=>{
+test('details opt-in falls back to legacy list, v2 malformed reviews fail, selection is not limited to five',async()=>{
  const h=pendingApprovalsHarness({canBatch:()=>true,confirm:()=>true});h.api.setAllowed(true);h.click('load');await h.reply(page);
  assert.equal(panel(h).hidden,true);
  h.click('load');await h.reply({...v2,items:[{...v2.items[0],review:{...review,after:[{type:'constructor',at:review.after[0].at}]}}]});
  assert.equal(h.n('list').children.length,0);[...h.timers.values()][0]();
  h.click('load');const items=Array.from({length:6},(_,i)=>({...item,groupId:'chg_'+String(i).repeat(32),review}));await h.reply({...v2,totalCount:6,items});
- for(let i=0;i<5;i++)choose(h,i);assert.equal(box(h,5).disabled,true);choose(h,5);panel(h).children[0].events.click();
+ for(let i=0;i<5;i++)choose(h,i);assert.equal(box(h,5).disabled,false);choose(h,5);assert.match(panel(h).children[0].textContent,/6件/);panel(h).children[0].events.click();
  assert.equal(JSON.parse(h.sent.at(-1).batch).items.length,5);
 });
 
@@ -72,4 +72,43 @@ test('partly applied lost reply unlocks on signed not-applied result for the ori
  await h.reply(result,{code:'CHANGE_BATCH_READY'});assert.equal(h.api.batchBusy(),false);assert.equal(h.n('load').disabled,false);
  h.click('load');await h.reply({...v2,totalCount:1,items:[v2.items[1]]});
  assert.equal(h.n('list').children.length,1);assert.equal(box(h,0).disabled,false);assert.equal(h.sent.filter(r=>r.command==='batchCommit').length,1);
+});
+
+const lots=Array.from({length:12},(_,i)=>({...item,groupId:'chg_'+i.toString(16).padStart(32,'0'),review}));
+async function openLargeSelection(h){
+ h.api.setAllowed(true);h.click('load');await h.reply({...v2,totalCount:lots.length,items:lots.slice(0,7),nextCursor:lots[6].groupId});
+ for(let i=0;i<7;i++)choose(h,i);
+ h.click('next');await h.reply({...v2,totalCount:lots.length,items:lots.slice(7)});
+ for(let i=7;i<lots.length;i++)choose(h,i);
+ panel(h).children[0].events.click();
+}
+const lastItems=h=>JSON.parse(h.sent.at(-1).batch).items;
+async function appliedChunk(h){
+ await h.reply(signedResult(h,...lastItems(h).map(({groupId})=>({groupId,code:'CHANGE_APPLIED'}))),{code:'CHANGE_BATCH_READY'});
+}
+test('one confirmation handles all 12 explicitly selected requests across pages, in sequential chunks',async()=>{
+ let confirms=0;const h=pendingApprovalsHarness({canBatch:()=>true,confirm:()=>{confirms++;return true;}});
+ await openLargeSelection(h);
+ const lists=[];
+ for(const size of [5,5,2]){
+  assert.equal(h.api.batchBusy(),true);assert.equal(panel(h).children[0].disabled,true);
+  const current=lastItems(h);assert.equal(current.length,size);lists.push(...current.map(x=>x.groupId));
+  await appliedChunk(h);
+ }
+ assert.equal(confirms,1);assert.deepEqual(lists,lots.map(x=>x.groupId));assert.equal(h.api.batchBusy(),false);
+ assert.match(panel(h).children[2].textContent,/承認済み 12件/);
+ assert.equal(h.sent.filter(r=>r.command==='batchCommit').length,3);
+});
+test('unknown middle chunk stops remaining requests; checking its receipt never submits another approval',async()=>{
+ const h=pendingApprovalsHarness({canBatch:()=>true,confirm:()=>true});
+ await openLargeSelection(h);await appliedChunk(h);
+ const second=h.sent.at(-1).batch;
+ [...h.timers.values()][0]();
+ assert.match(panel(h).children[2].textContent,/承認済み 5件.*結果未確認 5件.*未送信 2件/);
+ panel(h).children[1].events.click();
+ assert.equal(h.sent.at(-1).command,'batchStatus');assert.equal(h.sent.at(-1).batch,second);
+ await appliedChunk(h);
+ assert.equal(h.sent.filter(r=>r.command==='batchCommit').length,2);
+ assert.equal(h.api.batchBusy(),false);
+ assert.match(panel(h).children[2].textContent,/承認済み 10件.*未送信 2件/);
 });
