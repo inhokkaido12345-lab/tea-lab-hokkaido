@@ -1,7 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {monthlyReportHarness,sampleReport} from './helpers/monthly-report-harness.mjs';
+const keyTable=(h,id)=>h.n(id).children.map(group=>group.children[0].children.map(cell=>cell.textContent));
 test('verified admin gets signed report identity, split intervals, overnight exact timestamps and unresolved open intervals',async()=>{
  const h=monthlyReportHarness();h.click('report-csv');h.click('report-print');assert.equal(h.downloads.length,0);assert.equal(h.printed(),0);assert.equal(h.n('report-png').disabled,true);h.click('journal-check');assert.equal(h.sent.length,0);h.viewer.setAdminAllowed(true);h.click('journal-check');assert.equal(h.sent[0].action,'bridgeGetAttendanceReport');await h.reply(h.sent[0]);
- assert.equal(h.n('monthly-report').hidden,false);assert.equal(h.n('report-png').disabled,false);assert.equal(h.n('report-rows').children.length,31);assert.equal(h.n('report-title').textContent,'架空提出社員 ／ 2026年11月');assert.match(h.n('report-meta').textContent,/社員番号：RPT001/);assert.match(h.n('report-summary').textContent,/未退勤 1区間/);
+ assert.equal(h.n('monthly-report').hidden,false);assert.equal(h.n('report-png').disabled,false);assert.equal(h.n('report-rows').children.length,31);assert.equal(h.n('report-title').textContent,'架空提出社員 ／ 2026年11月');assert.deepEqual(keyTable(h,'report-meta'),[['社員番号','取得日時（日本時間）'],['RPT001','2026-11-03 21:00:00.000']]);assert.deepEqual(keyTable(h,'report-summary'),[['実働合計','休憩合計','退勤済み','未退勤'],['18:30:00.000','0:30:00.000','3区間','1区間']]);assert.match(h.n('report-scope').textContent,/未退勤 1区間.*退勤済みの区間のみ/);
  const model=h.window.TlhMonthlyReport.build(sampleReport());assert.equal(model.rows[1][2],'2026-11-01 14:00:00.000');assert.equal(model.rows[2][3],'2026-11-03 11:00:00.123');assert.equal(model.workedMs,66600000);assert.equal(model.rows[3][6],'未確定');assert.match(model.rows[4][7],/記録なし/);
 });
 test('CSV is BOM UTF-8, quotes names, keeps every interval and neutralizes spreadsheet formula cells',async()=>{
@@ -30,5 +31,6 @@ test('monthly detail keeps all daily clock/break timestamps, empty dates and exi
  session.breaks.push({start:'2026-11-01T02:00:00.000Z',end:'2026-11-01T02:15:00.000Z'});session.breakMs+=900000;session.workedMs-=900000;report.days[0].breakMs+=900000;report.days[0].workedMs-=900000;
  h.exporter.setReport(report);const text=h.n('report-rows').children.map(tr=>tr.children.map(td=>td.textContent).join(' | ')).join('\n');
  for(const value of ['2026-11-01 09:00:00.000','2026-11-01 10:00:00.000','2026-11-01 10:30:00.000','2026-11-01 11:00:00.000','2026-11-01 11:15:00.000','2026-11-01 12:00:00.000','2026-11-01 14:00:00.000','2026-11-01 17:00:00.000','2026-11-03 11:00:00.123','2026-11-30'])assert.ok(text.includes(value),value);
- assert.match(h.n('report-summary').textContent,/実働合計 18:15:00.000/);assert.match(h.n('report-summary').textContent,/休憩合計 0:45:00.000/);assert.match(h.n('report-summary').textContent,/未退勤 1区間/);
+ assert.deepEqual(keyTable(h,'report-summary'),[['実働合計','休憩合計','退勤済み','未退勤'],['18:15:00.000','0:45:00.000','3区間','1区間']]);
+ h.exporter.clear();assert.deepEqual(keyTable(h,'report-summary'),[]);assert.equal(h.n('report-scope').textContent,'');
 });

@@ -17,6 +17,18 @@ body.monthly-report-page #monthly-report #report-title {
   margin:0 0 .2em; font-size:clamp(1.5rem,4vw,2.1rem); line-height:1.25; font-weight:700;
   overflow-wrap:anywhere;
 }
+body.monthly-report-page #monthly-report .report-key-tables { display:grid; gap:.4rem; }
+body.monthly-report-page #monthly-report .report-key-tables table { width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; margin:0; }
+body.monthly-report-page #monthly-report .report-key-tables :is(th,td) {
+  text-align:left; padding:.3rem .5rem; border:1px solid #aeb8b6; overflow-wrap:anywhere; line-height:1.25; white-space:normal;
+}
+body.monthly-report-page #monthly-report .report-key-tables th { background:var(--surface-2,#e5ebe9); font-size:.78rem; }
+body.monthly-report-page #monthly-report #report-meta td { font-size:.9rem; font-variant-numeric:tabular-nums; }
+body.monthly-report-page #monthly-report #report-meta th:first-child { width:38%; }
+body.monthly-report-page #monthly-report #report-summary th:nth-child(-n+2) { width:30%; }
+body.monthly-report-page #monthly-report #report-summary td { font-size:1.06rem; font-weight:700; font-variant-numeric:tabular-nums; }
+body.monthly-report-page #monthly-report .report-scope { margin:.35rem 0; font-size:.82rem; }
+body.monthly-report-page #monthly-report .report-scope-warning { font-weight:700; }
 /* Apply the same compact rules at actual print time and during the pre-print measurement. */
 body.monthly-report-page #monthly-report.report-paper-mode {
   box-sizing:border-box; width:190mm; max-width:none; margin:0; padding:0; border:0; box-shadow:none; background:#fff; color:#151818;
@@ -30,14 +42,20 @@ body.monthly-report-page #monthly-report.report-paper-mode table { table-layout:
 body.monthly-report-page #monthly-report.report-paper-mode :is(th,td) {
   padding:1.25pt 2pt; border:.5pt solid #b5bcbc; font-size:7.8pt; line-height:1.17; overflow-wrap:anywhere; vertical-align:top;
 }
-#monthly-report.report-paper-mode th:nth-child(1) { width:11%; }
-#monthly-report.report-paper-mode th:nth-child(2) { width:5%; }
-#monthly-report.report-paper-mode th:nth-child(3),#monthly-report.report-paper-mode th:nth-child(4) { width:14%; }
-#monthly-report.report-paper-mode th:nth-child(5) { width:23%; }
-#monthly-report.report-paper-mode th:nth-child(6),#monthly-report.report-paper-mode th:nth-child(7) { width:10%; }
-#monthly-report.report-paper-mode th:nth-child(8) { width:13%; }
-#monthly-report.report-paper-mode td:nth-child(1),#monthly-report.report-paper-mode td:nth-child(6),#monthly-report.report-paper-mode td:nth-child(7) { white-space:nowrap; }
-#monthly-report.report-paper-mode th { white-space:normal; }
+#monthly-report.report-paper-mode > .table-scroll th:nth-child(1) { width:11%; }
+#monthly-report.report-paper-mode > .table-scroll th:nth-child(2) { width:5%; }
+#monthly-report.report-paper-mode > .table-scroll th:nth-child(3),#monthly-report.report-paper-mode > .table-scroll th:nth-child(4) { width:14%; }
+#monthly-report.report-paper-mode > .table-scroll th:nth-child(5) { width:23%; }
+#monthly-report.report-paper-mode > .table-scroll th:nth-child(6),#monthly-report.report-paper-mode > .table-scroll th:nth-child(7) { width:10%; }
+#monthly-report.report-paper-mode > .table-scroll th:nth-child(8) { width:13%; }
+#monthly-report.report-paper-mode > .table-scroll td:nth-child(1),#monthly-report.report-paper-mode > .table-scroll td:nth-child(6),#monthly-report.report-paper-mode > .table-scroll td:nth-child(7) { white-space:nowrap; }
+#monthly-report.report-paper-mode > .table-scroll th { white-space:normal; }
+body.monthly-report-page #monthly-report.report-paper-mode .report-key-tables { gap:2pt; }
+body.monthly-report-page #monthly-report.report-paper-mode .report-key-tables :is(th,td) { padding:1.2pt 3pt; border:.5pt solid #b5bcbc; color:#151818; }
+body.monthly-report-page #monthly-report.report-paper-mode .report-key-tables th { font-size:7.5pt; background:#e5ebe9; }
+body.monthly-report-page #monthly-report.report-paper-mode #report-meta td { font-size:8.5pt; }
+body.monthly-report-page #monthly-report.report-paper-mode #report-summary td { font-size:10.5pt; }
+body.monthly-report-page #monthly-report.report-paper-mode .report-scope { margin:2pt 0; font-size:8pt; }
 @media print {
   @page { size:A4 portrait; margin:10mm; }
   html:root { background:#fff; }
