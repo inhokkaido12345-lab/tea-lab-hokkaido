@@ -1,6 +1,6 @@
 /**
  * 通信表示: aria-busyを実pendingに同期し、CSSだけで回す。成功/失敗/timeout後は停止。認可/送信条件は不変。
- * 日別訂正UI。本人申請/管理者直接訂正/管理者承認→署名付きpreview→明示確認→同じgroupで保存。
+ * 日別訂正UI。本人申請は入力をローカル確認してselfSubmit。管理は署名付きpreviewとcommitを維持。
  * day-change.htmlは本人申請専用、admin-day-change.htmlは直接訂正/承認専用。同じ処理を共有。
  * ページのdata-audienceは表示/操作の分類で認可ではない。削除しても原簿/訂正履歴は残る。
  * 概念: immutable review / unknown outcome。通信ごとにnonce/鍵を更新、操作groupは保存結果確定まで固定。
@@ -18,6 +18,7 @@
     TLH_ADMIN_REQUIRED:'この操作には管理者権限が必要です。',LINE_VERIFY_REJECTED:'LINE本人確認に失敗しました。',WORK_STATE_ACCOUNT_REQUIRED:'TLHアカウントがありません。',
     WORK_STATE_ACCOUNT_UNAVAILABLE:'アカウントを確認してください。',WORK_STATE_EMPLOYEE_REQUIRED:'有効な従業員登録がありません。',WORK_STATE_ROLE_REQUIRED:'有効な従業員権限がありません。',
     WORK_STATE_NOT_STARTED:'入社日前です。',WORK_STATE_BUSY:'別の処理中です。',ENROLLMENT_BUSY:'別の処理中です。',WORK_STATE_REVIEW_REQUIRED:'記録を確認してください。'});
+  const writes=new Set(['commit','latestCommit','selfSubmit']);
   const random=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>b.toString(16).padStart(2,'0')).join('');
   /** datetime-localの分/秒/小数秒をJSTとして解釈。精度を保持し、暦日の自動補正は拒否する。 */
   function utc(text){if(!text)return'';const m=typeof text==='string'&&text.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/);if(!m)throw Error('invalid');
@@ -76,14 +77,20 @@
     const names=['mode','employee','target','group','request','inputs','day','in','out','break-start','break-end','reason','preview','commit','review','status','receipt','copy','frame','sessions','add-session'];
     const n=Object.fromEntries(names.map(k=>[k,document.getElementById('change-'+k)]));let pending=null,draft=null,review=null,uncertain=false,stopped=false,completed=false;
     let extras=[],sequence=0;
+    // 本人専用入口だけが新版を使用。結果不明時の読取と再送は別の明示操作。
+    let selfRetry=false;
+    const recoveryText='申請の保存結果を確認できません。「申請結果を確認する」を押してください。';
     const clear=()=>{review=null;n.review.textContent='';n.review.hidden=true;};
+    const batchBlocked=()=>adminPage&&options.batchBlocked?.()===true;
+    const canBatch=()=>adminPage&&adminAllowed&&!pending&&!uncertain&&!stopped;
     const locked=()=>!!pending||uncertain||completed||stopped;
     function clearExtras(){for(const row of extras)for(const field of Object.values(row.fields))field.value='';extras=[];n.sessions.replaceChildren?.();}
     function controls(){n.status.setAttribute?.('aria-busy',String(!!pending));for(const k of ['mode','employee','group','day','in','out','break-start','break-end','reason'])n[k].disabled=!!pending||uncertain||completed||stopped;
-      n.preview.disabled=!!pending||completed||stopped||!adminAllowed;n.commit.disabled=!!pending||!review||uncertain||completed||stopped||!adminAllowed;
+      n.preview.disabled=!!pending||completed||stopped||!adminAllowed;n.commit.disabled=!!pending||!review||(uncertain&&!selfRetry)||completed||stopped||!adminAllowed;
+      if(employeePage){n.preview.textContent=uncertain?'申請結果を確認する':'入力内容を確認する';n.commit.textContent=selfRetry?'同じ申請を再送する':'この内容で申請する';}
       if(adminPage)n.mode.disabled=n.mode.disabled||!adminAllowed;
       n.target.hidden=n.mode.value==='SELF';n.request.hidden=n.mode.value!=='REVIEW';n.inputs.hidden=n.mode.value==='REVIEW';
-      n['add-session'].disabled=locked()||extras.length>=9;for(const row of extras){row.remove.disabled=locked();for(const field of Object.values(row.fields))field.disabled=locked();}}
+      n['add-session'].disabled=locked()||extras.length>=9;for(const row of extras){row.remove.disabled=locked();for(const field of Object.values(row.fields))field.disabled=locked();}options.onStateChange?.();}
     function invalidateInput(){if(locked())return;draft=null;clear();controls();}
     // 中抜け後の勤務を追加する。固定idの勤務1を残して既存UIの契約を維持する。
     n['add-session'].addEventListener('click',()=>{
@@ -122,23 +129,39 @@
         }
         if(Date.parse(sessions.at(-1).clockOut)-start>48*3600000)throw Error('INPUT_DURATION');result.clockOut=sessions.at(-1).clockOut;result.sessions=JSON.stringify(sessions);
       }return result;}
-    function send(command,fields){if(pending||stopped||completed||!adminAllowed||!fields||!modes.includes(fields.mode))return;if(global!==global.top||!crypto.subtle){n.status.textContent='安全な通信を開始できません。';return;}
+    function showReview(s,local=false){
+      const sessions=s.sessions||[s];
+      n.review.textContent=(local?'申請内容（保存前）\n':s.employeeCode+' / '+s.employeeName+'\n')+'出勤日 '+s.day+'\n'+sessions.map((q,i)=>'勤務 '+(i+1)+'\n出勤 '+stamp(q.clockIn)+'\n退勤 '+stamp(q.clockOut)+'\n休憩 '+stamp(q.breakStart)+' 〜 '+stamp(q.breakEnd)).join('\n\n')+'\n理由 '+s.reason+'\n'+(local?'承認後、この日の勤務が上記の内容に訂正されます。':'この日の勤務を上記の全区間へ訂正します。')+'元の打刻は残します。';n.review.hidden=false;
+    }
+    function showSelfReview(){
+      showReview({...draft,sessions:draft.sessions?JSON.parse(draft.sessions):null},true);
+      review={local:true};
+    }
+    function send(command,fields){if(pending||stopped||completed||!adminAllowed||batchBlocked()||!fields||!modes.includes(fields.mode))return;if(global!==global.top||!crypto.subtle){n.status.textContent='安全な通信を開始できません。';return;}
       const proof=options.liff.getIDToken();if(!proof){n.status.textContent='LINEログインが必要です。';return;}
-      const r={command,fields:Object.freeze({...fields}),nonce:random(16),key:random(32)};pending=r;clear();controls();n.status.textContent='処理中です。';
-      const unknown=()=>{if(pending!==r)return;if(['commit','latestCommit'].includes(command))uncertain=true;clear();n.status.textContent='応答を確認できません。「内容を確認する」で結果を読み直してください。';finish();};r.timer=setTimeout(unknown,30000);
+      const r={command,fields:Object.freeze({...fields}),nonce:random(16),key:random(32)};pending=r;selfRetry=false;clear();controls();n.status.textContent=command==='selfSubmit'?'訂正申請を保存しています…':'処理中です。';
+      const unknown=()=>{if(pending!==r)return;if(writes.has(command))uncertain=true;clear();n.status.textContent=employeePage&&uncertain?recoveryText:'応答を確認できません。「内容を確認する」で結果を読み直してください。';finish();};r.timer=setTimeout(unknown,30000);
       const form=document.createElement('form');form.method='POST';form.action=options.gasUrl;form.target='tlhDayChangeFrame';form.hidden=true;
       Object.entries({...fields,action:ACTION,command,idToken:proof,nonce:r.nonce,responseKey:r.key}).forEach(([name,value])=>{const e=document.createElement('input');e.type='hidden';e.name=name;e.value=value;form.appendChild(e);});document.body.appendChild(form);
       try{if(global.TlhCurrentWorkplace)global.TlhCurrentWorkplace.submit(form);else form.submit();}catch(_e){unknown();}finally{form.remove();}
     }
     for(const key of ['mode','employee','group','day','in','out','break-start','break-end','reason'])n[key].addEventListener('input',()=>{if(uncertain||pending||completed||stopped)return;n[key].removeAttribute?.('aria-invalid');draft=null;clear();controls();});
-    // 本人/直接訂正は従来経路。申請承認は最新の当日記録から再計画する別の固定commandを使う。
-    n.preview.addEventListener('click',()=>{if(pending||completed||stopped)return;clear();try{if(!uncertain)draft=Object.freeze(input());send(draft.mode==='REVIEW'?'latestPreview':'preview',draft);}catch(error){
+    // 本人の正式な検証はselfSubmitに集約。管理者は最新の当日記録の署名付き確認を維持。
+    n.preview.addEventListener('click',()=>{if(pending||completed||stopped)return;selfRetry=false;clear();try{if(!uncertain)draft=Object.freeze(input());
+      if(employeePage&&!uncertain){showSelfReview();n.status.textContent='入力した時刻と理由を確認してください。';controls();return;}
+      send(draft.mode==='REVIEW'?'latestPreview':'preview',draft);}catch(error){
       const detail=inputErrors[error&&error.message];n.status.textContent=(error&&error.session?'勤務 '+error.session+'：':'')+(detail?detail.text:messages.CHANGE_INVALID);if(detail){const field=error.field||n[detail.node];field.setAttribute?.('aria-invalid','true');field.focus?.();}controls();}});
-    n.commit.addEventListener('click',()=>{if(n.commit.disabled||!review||!global.confirm(n.review.textContent+'\nこの内容で'+(draft.mode==='SELF'?'申請':'訂正を反映')+'しますか？'))return;send(draft.mode==='REVIEW'?'latestCommit':'commit',{...draft,revision:review.revision});});
+    n.commit.addEventListener('click',()=>{if(n.commit.disabled||!review||batchBlocked())return;
+      if(employeePage&&review.local){send('selfSubmit',draft);return;}
+      if(!global.confirm(n.review.textContent+'\nこの内容で'+(draft.mode==='SELF'?'申請':'訂正を反映')+'しますか？'))return;send(draft.mode==='REVIEW'?'latestCommit':'commit',{...draft,revision:review.revision});});
     global.addEventListener('message',async e=>{const r=pending;if(!r||!related(e.source,n.frame.contentWindow)||!(e.origin==='null'||e.origin==='https://script.google.com'||e.origin==='https://script.googleusercontent.com'||/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)))return;
       let valid=false;try{valid=await verify(e.data,r);}catch(_e){}if(!valid||pending!==r)return;const d=e.data;
       if(d.code==='CHANGE_READY'){const s=parseSummary(d.summary,r.fields);if(!s)return;
-        const sessions=s.sessions||[s];n.review.textContent=s.employeeCode+' / '+s.employeeName+'\n出勤日 '+s.day+'\n'+sessions.map((q,i)=>'勤務 '+(i+1)+'\n出勤 '+stamp(q.clockIn)+'\n退勤 '+stamp(q.clockOut)+'\n休憩 '+stamp(q.breakStart)+' 〜 '+stamp(q.breakEnd)).join('\n\n')+'\n理由 '+s.reason+'\nこの日の勤務を上記の全区間へ訂正します。元の打刻は残します。';n.review.hidden=false;review={revision:d.revision};
+        if(employeePage&&uncertain&&r.command==='preview'){
+          // 読取時点で保存記録なし。遅延した最初の保存と競合しても同一groupで照合する。
+          showSelfReview();selfRetry=true;n.status.textContent='保存済みの記録はまだ見つかりません。必要なら同じ申請だけ再送できます。';finish();return;
+        }
+        showReview(s);review={revision:d.revision};
       }else if(['CHANGE_REQUESTED','CHANGE_APPLIED'].includes(d.code)){completed=true;uncertain=false;n.receipt.textContent='申請番号: '+draft.groupId;n.copy.hidden=false;
         for(const k of ['day','in','out','break-start','break-end','reason'])n[k].value='';
         clearExtras();
@@ -147,21 +170,21 @@
       if(['WRITE_REVIEW_REQUIRED','CHANGE_REVIEW_REQUIRED'].includes(d.code))stopped=true;
       // 最新要求の照合で未反映と確定した拒否だけ、別の最新申請を選べる状態へ戻す。
       if(d.code==='CHANGE_NEWER_REQUEST'){uncertain=false;draft=null;clear();}
-      if(d.code==='CHANGE_UNAVAILABLE'&&['commit','latestCommit'].includes(r.command))uncertain=true;
-      n.status.textContent=messages[d.code];finish();
+      if(d.code==='CHANGE_UNAVAILABLE'&&writes.has(r.command))uncertain=true;
+      n.status.textContent=employeePage&&uncertain&&!stopped?recoveryText:messages[d.code];finish();
     });
     n.copy.addEventListener('click',async()=>{if(!completed||!draft)return;try{await navigator.clipboard.writeText(draft.groupId);}catch(_e){n.status.textContent='申請番号を選択してコピーしてください。';}});
     global.addEventListener('pagehide',()=>{stopped=true;if(pending)clearTimeout(pending.timer);pending=null;draft=null;clear();clearExtras();n.receipt.textContent='';n.copy.hidden=true;for(const k of ['employee','group','day','in','out','break-start','break-end','reason'])n[k].value='';controls();});controls();
     // 一覧からの選択も既存プレビューを通す。結果不明中や保存中に別申請へ切り替えない。
     function selectRequest(employeeCode,groupId){
-      if(!modes.includes('REVIEW')||!adminAllowed||pending||uncertain||stopped||completed&&(!draft||draft.mode!=='REVIEW'))return false;
+      if(!modes.includes('REVIEW')||!adminAllowed||batchBlocked()||pending||uncertain||stopped||completed&&(!draft||draft.mode!=='REVIEW'))return false;
       if(!/^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(employeeCode)||!/^chg_[a-f0-9]{32}$/.test(groupId))return false;
       completed=false;draft=null;clear();clearExtras();n.receipt.textContent='';n.copy.hidden=true;
       n.mode.value='REVIEW';n.employee.value=employeeCode;n.group.value=groupId;controls();
       try{draft=Object.freeze(input());send('latestPreview',draft);return true;}catch(_e){return false;}
     }
     function setAdminAllowed(allowed){if(!adminPage)return;adminAllowed=allowed===true;if(!adminAllowed){review=null;clear();}controls();}
-    return Object.freeze({selectRequest,setAdminAllowed});
+    return Object.freeze({selectRequest,setAdminAllowed,canBatch});
   }
   /** 管理者用の2操作はHTMLでもdisabled。起動時の署名付き確認後だけ選択できる。保存側は毎回GASが認可。 */
   async function bootstrap(){
@@ -173,10 +196,10 @@
       status.textContent=login.hidden?'操作を選んで内容を確認してください。':'LINEログインが必要です。';
       const audience=document.body.dataset.audience==='admin'?'admin':'employee';
       const autoReads=global.TlhAutoRead.init();let adminAllowed=false;
-      let list=null,overview=null;const editor=init({liff:global.liff,gasUrl:config.gasUrl,audience,onApplied:()=>{if(list)list.invalidate();if(overview)overview.invalidateCount();if(list)autoReads.again('pending',()=>adminAllowed);}});
+      let list=null,overview=null;const editor=init({liff:global.liff,gasUrl:config.gasUrl,audience,batchBlocked:()=>list?.batchBusy?.()===true,onStateChange:()=>list?.refreshControls?.(),onApplied:()=>{if(list)list.invalidate();if(overview)overview.invalidateCount();if(list)autoReads.again('pending',()=>adminAllowed);}});
       if(audience!=='admin')return; // 本人申請ページに管理一覧/起動確認を作らない。
       overview=global.TlhAdminOverview.init({liff:global.liff,gasUrl:config.gasUrl,select:document.getElementById('change-employee'),canRefresh:()=>!document.getElementById('change-employee').disabled&&document.getElementById('change-commit').disabled});
-      list=global.TlhPendingApprovals.init({liff:global.liff,gasUrl:config.gasUrl,onSelect:(code,group,name)=>overview.selectEmployee(code,name)&&editor.selectRequest(code,group),onCount:overview.setCount});
+      list=global.TlhPendingApprovals.init({liff:global.liff,gasUrl:config.gasUrl,onSelect:(code,group,name)=>overview.selectEmployee(code,name)&&editor.selectRequest(code,group),onCount:overview.setCount,canBatch:()=>editor.canBatch(),onBatchApplied:()=>overview.invalidateCount()});
       const gate=global.TlhAdminAccess.init({liff:global.liff,gasUrl:config.gasUrl,frame:document.getElementById('admin-access-frame'),status:document.getElementById('admin-access-status'),
         onState:allowed=>{adminAllowed=allowed;editor.setAdminAllowed(allowed);document.getElementById('change-direct-option').disabled=!allowed;document.getElementById('change-review-option').disabled=!allowed;list.setAllowed(allowed);overview.setAllowed(allowed);if(allowed){autoReads.once('overview',()=>adminAllowed);autoReads.once('pending',()=>adminAllowed);}}});
       if(login.hidden)gate.start();
