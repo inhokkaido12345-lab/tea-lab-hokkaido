@@ -46,7 +46,6 @@
       n['edit-panel'].hidden=category!=='edit';n['requests-panel'].hidden=category!=='requests';
       n['sheet-create'].disabled=!ready;for(const key of ['deadline','deadline-start','deadline-end','deadline-save'])n[key].disabled=!ready;
       n.publish.disabled=!ready;
-      n.publish.textContent='公開';
       n.refresh.disabled=busy||login.locked();n.refresh.hidden=!failed;
       n.retry.hidden=!uncertain;n.retry.disabled=stopped||!!pending;
       n.confirm.hidden=!confirmation;n.approve.disabled=stopped||!!pending;n.cancel.disabled=stopped||!!pending;
@@ -55,7 +54,10 @@
       for(const button of n.requests.querySelectorAll('button'))button.disabled=busy||login.locked()||snapshot?.halves[button.dataset.period]?.inputMode!=='SHEET';
       const awaitingPublish=!stopped&&(!!late||pending?.command==='sheetPublish'||(pending?.command==='sheetRead'&&!!flow));
       // Keep the spinner for the same publication's late-reply window, not for a completed unknown response.
+      n.publish.textContent=awaitingPublish?'公開結果を確認中':'公開';
+      n.publish.setAttribute('data-publish-waiting',String(awaitingPublish));
       n.status.setAttribute('data-publish-waiting',String(awaitingPublish));
+      n['publish-result'].setAttribute('data-publish-waiting',String(awaitingPublish));
       n.status.setAttribute('aria-busy',String(!!pending));
       options.onNavigationLock?.(busy);login.update();
     }
@@ -109,10 +111,10 @@
       if(typeof proof!=='string'||!proof){failed=true;flow=null;confirmation=null;if(READS.has(command)){clear();login.require();}n.status.textContent='LINEログインが必要です。';controls();return;}
       late=null;
       const request={proof,scope:scopeKey(),command,input:typeof input==='string'?input:JSON.stringify(input),operationId,nonce:random(16),responseKey:random(32)};
-      pending=request;if(command==='sheetPublish')n['publish-result'].textContent='公開処理中です。サーバーの確定結果を待っています。';controls();n.status.textContent=command==='sheetPublish'?'公開結果を確認しています。この画面のままお待ちください。':command==='sheetRead'&&flow?'公開内容を確認しています。この画面のままお待ちください。':READS.has(command)?'読み込み中です。':'保存して結果を確認しています。';
+      pending=request;if(command==='sheetPublish')n['publish-result'].textContent='公開処理中です。この画面のままお待ちください。';controls();n.status.textContent=command==='sheetPublish'?'公開結果を確認しています。この画面のままお待ちください。':command==='sheetRead'&&flow?'公開内容を確認しています。この画面のままお待ちください。':READS.has(command)?'読み込み中です。':'保存して結果を確認しています。';
       // 30秒は応答待ちの目安で、保存失敗ではない。同じ現行公開の照合情報だけ
       // メモリに保持し、後着署名返信を受理する。再送/退場で失効。秘密の永続化なし。
-      function unknown(){if(stopped||pending!==request)return;failed=true;if(!READS.has(command))uncertain={command,input:request.input,operationId};else flow=null;if(command==='sheetPublish')late=request;finish();n.status.textContent=READS.has(command)?'取得できませんでした。再読み込みしてください。':'保存結果を確認できません。同じ操作で結果を再確認してください。';if(command==='sheetPublish'){n.status.textContent='公開結果を待っています。この画面のままお待ちください。保存失敗とは限りません。';n['publish-result'].textContent='公開結果はまだ確認できていません。保存失敗とは限りません。';}else if(command==='sheetRead')n['publish-result'].textContent='公開前の確認を取得できませんでした。この操作では公開していません。';}
+      function unknown(){if(stopped||pending!==request)return;failed=true;if(!READS.has(command))uncertain={command,input:request.input,operationId};else flow=null;if(command==='sheetPublish')late=request;finish();n.status.textContent=READS.has(command)?'取得できませんでした。再読み込みしてください。':'保存結果を確認できません。同じ操作で結果を再確認してください。';if(command==='sheetPublish'){n.status.textContent='公開結果を待っています。この画面のままお待ちください。保存失敗とは限りません。';n['publish-result'].textContent='公開結果はまだ確認できていません。保存失敗とは限りません。この画面のままお待ちください。';}else if(command==='sheetRead')n['publish-result'].textContent='公開前の確認を取得できませんでした。この操作では公開していません。';}
       request.timer=setTimeout(unknown,30000);
       const form=document.createElement('form');form.method='POST';form.action=options.gasUrl;form.target='tlhScheduleManagementFrame';form.hidden=true;
       for(const [name,value]of Object.entries({action:ACTION,command,input:request.input,operationId,idToken:proof,nonce:request.nonce,responseKey:request.responseKey})){const field=document.createElement('input');field.type='hidden';field.name=name;field.value=value;form.appendChild(field);}
@@ -181,7 +183,7 @@
       try{const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;if(!valid(startDay)||!valid(endDay)||startDay>endDay||!n.deadline.value)throw Error();deadline=new Date(n.deadline.value+':00+09:00').toISOString();}catch(_e){n.status.textContent='希望の開始日・終了日・締切日時を確認してください。';return;}
       review({command:'deadlineRange',input:{month:snapshot.month,audience:'admin',startDay,endDay,deadline,expectedDeadlineRevision:snapshot.halves.FIRST.deadlineRevision||0}},startDay+'〜'+endDay+'の希望を、'+new Date(deadline).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+'（日本時間）に締め切ります。重なる日は今回の締切を優先し、既に届いた申請は残します。設定しますか？');
     });
-    n.publish.addEventListener('click',()=>{if(!canAct()||n.publish.disabled)return;flow={confirmed:true,month:n.month.value};n['publish-result'].textContent=n.month.value+' 公開内容を確認しています。完了まで押し直す必要はありません。';options.onPublishStart?.();void send('sheetRead',{month:flow.month,audience:'admin'});});
+    n.publish.addEventListener('click',()=>{if(!canAct()||n.publish.disabled)return;flow={confirmed:true,month:n.month.value};n['publish-result'].textContent=n.month.value+' 公開内容を確認しています。この画面のままお待ちください。';options.onPublishStart?.();void send('sheetRead',{month:flow.month,audience:'admin'});});
     n.approve.addEventListener('click',()=>{
       if(!confirmation||pending||uncertain||stopped)return;const job=confirmation;
       confirmation=null;void send(job.command,job.input);

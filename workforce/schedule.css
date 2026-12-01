@@ -143,15 +143,26 @@
 }
 
 /* 公開リクエストの返信待ち。動きを減らす設定では静止した目印にする。 */
-#schedule-management-status[data-publish-waiting="true"] {
+:is(#schedule-management-status,#schedule-management-publish-result)[data-publish-waiting="true"] {
   display:flex; align-items:flex-start; gap:.55em;
 }
-#schedule-management-status[data-publish-waiting="true"]::before {
+:is(#schedule-management-status,#schedule-management-publish-result)[data-publish-waiting="true"]::before {
   content:""; box-sizing:border-box; flex:0 0 1em; height:1em; margin-top:.25em;
   border:2px solid currentColor; border-inline-end-color:transparent; border-radius:50%;
   animation:schedule-publish-spin .85s linear infinite;
 }
 @keyframes schedule-publish-spin { to { transform:rotate(360deg); } }
 @media (prefers-reduced-motion:reduce) {
-  #schedule-management-status[data-publish-waiting="true"]::before { animation:none; }
+  :is(#schedule-management-status,#schedule-management-publish-result)[data-publish-waiting="true"]::before { animation:none; }
+}
+#schedule-management-publish[data-publish-waiting="true"] {
+  display:inline-flex; align-items:center; gap:.55em;
+}
+#schedule-management-publish[data-publish-waiting="true"]::before {
+  content:""; box-sizing:border-box; flex:0 0 1em; height:1em;
+  border:2px solid currentColor; border-inline-end-color:transparent; border-radius:50%;
+  animation:schedule-publish-spin .85s linear infinite;
+}
+@media (prefers-reduced-motion:reduce) {
+  #schedule-management-publish[data-publish-waiting="true"]::before { animation:none; }
 }

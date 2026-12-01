@@ -26,15 +26,15 @@ test('read timeout never starts a delayed automatic publish, and new month load 
 });
 
 test('publish spinner spans the preview, publish, and late reply without sending again',async()=>{
- const h=managementHarness(), waiting=()=>h.n('status').getAttribute('data-publish-waiting');
+ const h=managementHarness(), waiting=()=>{const a=h.n('status').getAttribute('data-publish-waiting'),b=h.n('publish-result').getAttribute('data-publish-waiting');assert.equal(a,b);assert.equal(h.n('publish').getAttribute('data-publish-waiting'),b);return b;};
  assert.equal(waiting(),'false');await h.api.load();assert.equal(waiting(),'false');await h.reply(h.sent[0],published());
  h.click('publish');assert.equal(waiting(),'true');assert.match(h.n('status').textContent,/この画面のまま/);
  await h.reply(h.sent[1],sheetReply(published()),'SCHEDULE_SHEET_READY');assert.equal(waiting(),'true');
- h.expire();assert.equal(waiting(),'true');assert.match(h.n('status').textContent,/この画面のまま/);
+ h.expire();assert.equal(waiting(),'true');assert.match(h.n('publish-result').textContent,/この画面のまま/);
  await h.reply(h.sent[2],published(3),'SCHEDULE_SAVED');assert.equal(waiting(),'false');assert.equal(h.sent.length,3);
 });
 test('publish spinner stops when preview expires, server responds, or page departs',async()=>{
- const waiting=h=>h.n('status').getAttribute('data-publish-waiting');
+ const waiting=h=>h.n('publish-result').getAttribute('data-publish-waiting');
  const preview=managementHarness();await preview.api.load();await preview.reply(preview.sent[0],published());preview.click('publish');preview.expire();
  assert.equal(waiting(preview),'false');assert.equal(preview.sent.length,2);
  const error=await saving();error.expire();assert.equal(waiting(error),'true');await error.reply(error.sent[2],null,'SCHEDULE_UNAVAILABLE');
