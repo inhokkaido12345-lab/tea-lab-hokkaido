@@ -44,7 +44,7 @@ test('after a missing reply check status without resending, retaining the batch 
  panel(h).children[0].events.click();
  const batch=h.sent[1].batch;[...h.timers.values()][0]();h.api.invalidate();
  assert.equal(h.api.batchBusy(),true);assert.equal(h.n('list').children.length,2);assert.equal(h.n('load').disabled,true);
- const check=panel(h).children[1];assert.equal(check.hidden,false);check.events.click();
+ const check=panel(h).children[1];assert.equal(check.hidden,true);[...h.timers.values()][0]();
  assert.equal(h.sent[2].command,'batchStatus');assert.equal(h.sent[2].groupId,undefined);assert.equal(h.sent[2].batch,batch);assert.notEqual(h.sent[2].nonce,h.sent[1].nonce);
  await h.reply(signedResult(h,{groupId:item.groupId,code:'CHANGE_PENDING'}),{code:'CHANGE_BATCH_READY'});assert.equal(h.api.batchBusy(),true);
  check.events.click();await h.reply(signedResult(h,{groupId:item.groupId,code:'CHANGE_APPLIED'}),{code:'CHANGE_BATCH_READY'});
@@ -65,7 +65,7 @@ test('partly applied lost reply unlocks on signed not-applied result for the ori
  const h=pendingApprovalsHarness({canBatch:()=>true,confirm:()=>true});h.api.setAllowed(true);h.click('load');await h.reply(v2);choose(h,0);choose(h,1);
  panel(h).children[0].events.click();const batch=h.sent[1].batch;[...h.timers.values()][0]();const check=panel(h).children[1];
  const applied={groupId:item.groupId,code:'CHANGE_APPLIED'},waiting={groupId:other.groupId,code:'CHANGE_PENDING'},clean={...waiting,code:'CHANGE_NOT_APPLIED'};
- check.events.click();await h.reply(signedResult(h,applied,waiting),{code:'CHANGE_BATCH_READY'});assert.equal(h.n('load').disabled,true);
+ assert.equal(check.hidden,true);[...h.timers.values()][0]();await h.reply(signedResult(h,applied,waiting),{code:'CHANGE_BATCH_READY'});assert.equal(h.n('load').disabled,true);
  check.events.click();assert.equal(h.sent.at(-1).batch,batch);
  const result=signedResult(h,applied,clean);
  await h.reply({...result,expiresAt:result.expiresAt-1},{code:'CHANGE_BATCH_READY'});assert.equal(h.api.batchBusy(),true);
@@ -105,10 +105,22 @@ test('unknown middle chunk stops remaining requests; checking its receipt never 
  const second=h.sent.at(-1).batch;
  [...h.timers.values()][0]();
  assert.match(panel(h).children[2].textContent,/承認済み 5件.*結果未確認 5件.*未送信 2件/);
- panel(h).children[1].events.click();
+ assert.equal(panel(h).children[1].hidden,true);[...h.timers.values()][0]();
  assert.equal(h.sent.at(-1).command,'batchStatus');assert.equal(h.sent.at(-1).batch,second);
  await appliedChunk(h);
  assert.equal(h.sent.filter(r=>r.command==='batchCommit').length,2);
  assert.equal(h.api.batchBusy(),false);
  assert.match(panel(h).children[2].textContent,/承認済み 10件.*未送信 2件/);
+});
+
+test('normal approval shows the receipt automatically and schedules no check',async()=>{
+ const h=pendingApprovalsHarness({canBatch:()=>true,confirm:()=>true});h.api.setAllowed(true);h.click('load');await h.reply(v2);
+ assert.equal(h.n('list').children[0].children[6].className,'pending-approval-choice');
+ choose(h,0);panel(h).children[0].events.click();await appliedChunk(h);
+ assert.match(panel(h).children[2].textContent,/承認済み 1件/);
+ assert.equal(panel(h).children[1].hidden,true);assert.equal(h.timers.size,0);assert.equal(h.sent.length,2);
+});
+test('navigating away cancels the scheduled read-only receipt check',async()=>{
+ const h=pendingApprovalsHarness({canBatch:()=>true,confirm:()=>true});h.api.setAllowed(true);h.click('load');await h.reply(v2);choose(h,0);panel(h).children[0].events.click();
+ [...h.timers.values()][0]();assert.equal(h.timers.size,1);h.handlers.pagehide();assert.equal(h.timers.size,0);assert.equal(h.sent.length,2);
 });
