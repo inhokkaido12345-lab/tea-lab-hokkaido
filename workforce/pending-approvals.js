@@ -14,14 +14,14 @@
   const stamp=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
   const limit=5;
   const unknownCodes=new Set(['CHANGE_PENDING','CHANGE_UNAVAILABLE','CHANGE_REVIEW_REQUIRED','WRITE_REVIEW_REQUIRED']);
-  const itemCodes=new Set([...unknownCodes,'CHANGE_APPLIED','CHANGE_DAY_CHANGED','CHANGE_NEWER_REQUEST','CHANGE_EMPLOYEE_REQUIRED','CHANGE_NOT_FOUND','CHANGE_BUSY','ENROLLMENT_BUSY','CHANGE_INVALID','TLH_ADMIN_REQUIRED','CHANGE_NOT_ATTEMPTED']);
+  const itemCodes=new Set([...unknownCodes,'CHANGE_APPLIED','CHANGE_DAY_CHANGED','CHANGE_NEWER_REQUEST','CHANGE_EMPLOYEE_REQUIRED','CHANGE_NOT_FOUND','CHANGE_BUSY','ENROLLMENT_BUSY','CHANGE_INVALID','TLH_ADMIN_REQUIRED','CHANGE_NOT_ATTEMPTED','CHANGE_NOT_APPLIED','CHANGE_BATCH_EXPIRED']);
   function reviewValid(v){
     const events=list=>Array.isArray(list)&&list.length<=100&&list.every(e=>e&&Object.keys(e).sort().join(',')==='at,type'&&Object.hasOwn(labels,e.type)&&typeof e.at==='string'&&Number.isFinite(Date.parse(e.at))&&new Date(e.at).toISOString()===e.at);
     return v&&Object.keys(v).sort().join(',')==='after,before,reason,revision'&&typeof v.revision==='string'&&/^[a-f0-9]{64}$/.test(v.revision)&&typeof v.reason==='string'&&v.reason.length>0&&v.reason.length<=500&&events(v.before)&&events(v.after)&&v.after.length>0;
   }
   function batchResults(raw,batch){
     let d;try{d=JSON.parse(raw);}catch(_e){return null;}
-    if(!d||Object.keys(d).sort().join(',')!=='items,version'||d.version!==1||!Array.isArray(d.items)||d.items.length!==batch.items.length||
+    if(!d||Object.keys(d).sort().join(',')!=='expiresAt,items,version'||d.version!==2||d.expiresAt!==batch.expiresAt||!Array.isArray(d.items)||d.items.length!==batch.items.length||
       d.items.some((row,i)=>!row||Object.keys(row).sort().join(',')!=='code,groupId'||row.groupId!==batch.items[i].groupId||!itemCodes.has(row.code)))return null;
     return d.items;
   }
@@ -63,7 +63,7 @@
       if(!allowed||stopped||pending||uncertain||!selected.size||!canBatch())return;
       const rows=[...selected.values()],names=rows.map(row=>row.employeeName+'（'+row.day+'）').join('\n');
       if(!global.confirm?.(names+'\n選択した'+rows.length+'件の打刻訂正を承認しますか？'))return;
-      transmit('batchCommit',{items:rows.map(row=>Object.freeze({groupId:row.groupId,employeeCode:row.employeeCode,revision:row.review.revision}))});
+      transmit('batchCommit',{version:2,expiresAt:Date.now()+60000,items:rows.map(row=>Object.freeze({groupId:row.groupId,employeeCode:row.employeeCode,revision:row.review.revision}))});
     }
     commit.addEventListener('click',startBatch);
     check.addEventListener('click',()=>{if(allowed&&!stopped&&!pending&&uncertain)transmit('batchStatus',uncertain);});
@@ -75,7 +75,7 @@
         if(item.code==='CHANGE_APPLIED')saved++;
         if(card){
           card.final=true;card.box.checked=false;
-          card.result.textContent=item.code==='CHANGE_APPLIED'?'承認済み':isUnknown?'結果未確認。再承認しないでください。':item.code==='CHANGE_NOT_ATTEMPTED'?'未処理。一覧を更新してください。':'承認されませんでした。一覧を更新して確認してください。';
+          card.result.textContent=item.code==='CHANGE_APPLIED'?'承認済み':isUnknown?'結果未確認。再承認しないでください。':['CHANGE_NOT_ATTEMPTED','CHANGE_NOT_APPLIED','CHANGE_BATCH_EXPIRED'].includes(item.code)?'未処理。一覧を更新してください。':'承認されませんでした。一覧を更新して確認してください。';
         }
         selected.delete(item.groupId);
       }
@@ -107,7 +107,7 @@
       };
       request.timer=setTimeout(unknown,30000);
       const form=document.createElement('form');form.method='POST';form.action=options.gasUrl;form.target='tlhPendingApprovalsFrame';form.hidden=true;
-      Object.entries({action:ACTION,command,...(batch?{batch:JSON.stringify(batch.items)}:{groupId:'',details:'1',cursor:next?cursor:''}),nonce:request.nonce,responseKey:request.key,idToken:proof}).forEach(([name,value])=>{const el=document.createElement('input');el.type='hidden';el.name=name;el.value=value;form.appendChild(el);});
+      Object.entries({action:ACTION,command,...(batch?{batch:JSON.stringify(batch)}:{groupId:'',details:'1',cursor:next?cursor:''}),nonce:request.nonce,responseKey:request.key,idToken:proof}).forEach(([name,value])=>{const el=document.createElement('input');el.type='hidden';el.name=name;el.value=value;form.appendChild(el);});
       document.body.appendChild(form);try{if(global.TlhCurrentWorkplace)global.TlhCurrentWorkplace.submit(form);else form.submit();}catch(_e){unknown();}finally{form.remove();}
     }
     n.load.addEventListener('click',()=>send(false));n.next.addEventListener('click',()=>{if(cursor)send(true);});
@@ -118,7 +118,7 @@
         if(data.code==='CHANGE_BATCH_READY'){
           const items=batchResults(data.summary,request.batch);if(!items)return;
           showResults(items,request.batch);
-          n.status.textContent=uncertain?'再承認せずに結果を確認してください。':'一括承認の結果を表示しました。';
+          n.status.textContent=uncertain?'結果がまだ確定していません。送信から1分以上たってから、再承認せずに結果を確認してください。':'一括承認の結果を表示しました。';
         }else{
           uncertain=request.batch;
           n.status.textContent='承認の結果を確認できません。再承認せずに結果を確認してください。';

@@ -20,7 +20,7 @@ test('pagination appends the next page, inactive employees cannot be selected, a
 const review={revision:'c'.repeat(64),reason:'退勤の打刻忘れ',before:[{type:'CLOCK_OUT',at:'2026-11-01T09:00:00.000Z'}],after:[{type:'CLOCK_OUT',at:'2026-11-01T09:30:00.000Z'}]};
 const other={...item,groupId:'chg_'+'b'.repeat(32)};
 const v2={version:2,totalCount:2,nextCursor:'',items:[{...item,review},{...other,review}]};
-const signedResult=(...items)=>({version:1,items});
+const signedResult=(h,...items)=>({version:2,expiresAt:JSON.parse(h.sent.at(-1).batch).expiresAt,items});
 const box=(h,i)=>h.n('list').children[i].children[6].children[0];
 const choose=(h,i)=>{const el=box(h,i);el.checked=true;el.events.change();};
 const panel=h=>h.n('section').children.at(-1);
@@ -32,8 +32,8 @@ test('signed v2 list shows exact changes and one explicitly confirmed request se
  assert.match(card.children[3].textContent,/18:00/);assert.match(card.children[4].textContent,/18:30/);assert.match(card.children[5].textContent,/打刻忘れ/);
  choose(h,0);choose(h,1);const commit=panel(h).children[0];assert.equal(commit.disabled,true);commit.events.click();
  allowed=true;h.api.refreshControls();commit.events.click();assert.equal(h.sent.length,1);confirmed=true;commit.events.click();commit.events.click();
- assert.equal(h.sent.length,2);assert.equal(h.sent[1].command,'batchCommit');assert.equal(h.sent[1].groupId,undefined);assert.deepEqual(JSON.parse(h.sent[1].batch),v2.items.map(({employeeCode,groupId,review})=>({employeeCode,groupId,revision:review.revision})));
- const result=signedResult({groupId:item.groupId,code:'CHANGE_APPLIED'},{groupId:other.groupId,code:'CHANGE_DAY_CHANGED'});
+ assert.equal(h.sent.length,2);assert.equal(h.sent[1].command,'batchCommit');assert.equal(h.sent[1].groupId,undefined);assert.deepEqual(JSON.parse(h.sent[1].batch).items,v2.items.map(({employeeCode,groupId,review})=>({employeeCode,groupId,revision:review.revision})));
+ const result=signedResult(h,{groupId:item.groupId,code:'CHANGE_APPLIED'},{groupId:other.groupId,code:'CHANGE_DAY_CHANGED'});
  await h.reply(result,{code:'CHANGE_BATCH_READY',mac:'0'.repeat(64)});assert.equal(h.api.batchBusy(),true);
  await h.reply({...result,items:result.items.slice(0,1)},{code:'CHANGE_BATCH_READY'});assert.equal(h.api.batchBusy(),true);
  await h.reply(result,{code:'CHANGE_BATCH_READY'});assert.equal(h.api.batchBusy(),false);assert.equal(updated,1);
@@ -46,8 +46,8 @@ test('after a missing reply check status without resending, retaining the batch 
  assert.equal(h.api.batchBusy(),true);assert.equal(h.n('list').children.length,2);assert.equal(h.n('load').disabled,true);
  const check=panel(h).children[1];assert.equal(check.hidden,false);check.events.click();
  assert.equal(h.sent[2].command,'batchStatus');assert.equal(h.sent[2].groupId,undefined);assert.equal(h.sent[2].batch,batch);assert.notEqual(h.sent[2].nonce,h.sent[1].nonce);
- await h.reply(signedResult({groupId:item.groupId,code:'CHANGE_PENDING'}),{code:'CHANGE_BATCH_READY'});assert.equal(h.api.batchBusy(),true);
- check.events.click();await h.reply(signedResult({groupId:item.groupId,code:'CHANGE_APPLIED'}),{code:'CHANGE_BATCH_READY'});
+ await h.reply(signedResult(h,{groupId:item.groupId,code:'CHANGE_PENDING'}),{code:'CHANGE_BATCH_READY'});assert.equal(h.api.batchBusy(),true);
+ check.events.click();await h.reply(signedResult(h,{groupId:item.groupId,code:'CHANGE_APPLIED'}),{code:'CHANGE_BATCH_READY'});
  assert.equal(h.api.batchBusy(),false);assert.equal(h.sent.filter(r=>r.command==='batchCommit').length,1);
  h.handlers.pagehide();assert.equal(h.n('list').children.length,0);
 });
@@ -58,5 +58,18 @@ test('details opt-in falls back to legacy list, v2 malformed reviews fail, selec
  assert.equal(h.n('list').children.length,0);[...h.timers.values()][0]();
  h.click('load');const items=Array.from({length:6},(_,i)=>({...item,groupId:'chg_'+String(i).repeat(32),review}));await h.reply({...v2,totalCount:6,items});
  for(let i=0;i<5;i++)choose(h,i);assert.equal(box(h,5).disabled,true);choose(h,5);panel(h).children[0].events.click();
- assert.equal(JSON.parse(h.sent.at(-1).batch).length,5);
+ assert.equal(JSON.parse(h.sent.at(-1).batch).items.length,5);
+});
+
+test('partly applied lost reply unlocks on signed not-applied result for the original write deadline',async()=>{
+ const h=pendingApprovalsHarness({canBatch:()=>true,confirm:()=>true});h.api.setAllowed(true);h.click('load');await h.reply(v2);choose(h,0);choose(h,1);
+ panel(h).children[0].events.click();const batch=h.sent[1].batch;[...h.timers.values()][0]();const check=panel(h).children[1];
+ const applied={groupId:item.groupId,code:'CHANGE_APPLIED'},waiting={groupId:other.groupId,code:'CHANGE_PENDING'},clean={...waiting,code:'CHANGE_NOT_APPLIED'};
+ check.events.click();await h.reply(signedResult(h,applied,waiting),{code:'CHANGE_BATCH_READY'});assert.equal(h.n('load').disabled,true);
+ check.events.click();assert.equal(h.sent.at(-1).batch,batch);
+ const result=signedResult(h,applied,clean);
+ await h.reply({...result,expiresAt:result.expiresAt-1},{code:'CHANGE_BATCH_READY'});assert.equal(h.api.batchBusy(),true);
+ await h.reply(result,{code:'CHANGE_BATCH_READY'});assert.equal(h.api.batchBusy(),false);assert.equal(h.n('load').disabled,false);
+ h.click('load');await h.reply({...v2,totalCount:1,items:[v2.items[1]]});
+ assert.equal(h.n('list').children.length,1);assert.equal(box(h,0).disabled,false);assert.equal(h.sent.filter(r=>r.command==='batchCommit').length,1);
 });
