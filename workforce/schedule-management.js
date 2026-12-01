@@ -53,6 +53,9 @@
       n['reason-label'].hidden=!confirmation?.reason;n.reason.disabled=!confirmation?.reason||!!pending;
       // 動的な申請ボタンにも同じ待機ガードを適用。disabledは表示用で、GASの認可は毎回行う。
       for(const button of n.requests.querySelectorAll('button'))button.disabled=busy||login.locked()||snapshot?.halves[button.dataset.period]?.inputMode!=='SHEET';
+      const awaitingPublish=!stopped&&(!!late||pending?.command==='sheetPublish'||(pending?.command==='sheetRead'&&!!flow));
+      // Keep the spinner for the same publication's late-reply window, not for a completed unknown response.
+      n.status.setAttribute('data-publish-waiting',String(awaitingPublish));
       n.status.setAttribute('aria-busy',String(!!pending));
       options.onNavigationLock?.(busy);login.update();
     }
@@ -106,10 +109,10 @@
       if(typeof proof!=='string'||!proof){failed=true;flow=null;confirmation=null;if(READS.has(command)){clear();login.require();}n.status.textContent='LINEログインが必要です。';controls();return;}
       late=null;
       const request={proof,scope:scopeKey(),command,input:typeof input==='string'?input:JSON.stringify(input),operationId,nonce:random(16),responseKey:random(32)};
-      pending=request;if(command==='sheetPublish')n['publish-result'].textContent='公開処理中です。サーバーの確定結果を待っています。';controls();n.status.textContent=command==='sheetPublish'?'公開して結果を確認しています。':READS.has(command)?'読み込み中です。':'保存して結果を確認しています。';
+      pending=request;if(command==='sheetPublish')n['publish-result'].textContent='公開処理中です。サーバーの確定結果を待っています。';controls();n.status.textContent=command==='sheetPublish'?'公開結果を確認しています。この画面のままお待ちください。':command==='sheetRead'&&flow?'公開内容を確認しています。この画面のままお待ちください。':READS.has(command)?'読み込み中です。':'保存して結果を確認しています。';
       // 30秒は応答待ちの目安で、保存失敗ではない。同じ現行公開の照合情報だけ
       // メモリに保持し、後着署名返信を受理する。再送/退場で失効。秘密の永続化なし。
-      function unknown(){if(stopped||pending!==request)return;failed=true;if(!READS.has(command))uncertain={command,input:request.input,operationId};else flow=null;if(command==='sheetPublish')late=request;finish();n.status.textContent=READS.has(command)?'取得できませんでした。再読み込みしてください。':'保存結果を確認できません。同じ操作で結果を再確認してください。';if(command==='sheetPublish'){n.status.textContent='公開結果はまだ確認できていません。保存失敗とは限りません。この画面で返信を待っています。';n['publish-result'].textContent=n.status.textContent;}else if(command==='sheetRead')n['publish-result'].textContent='公開前の確認を取得できませんでした。この操作では公開していません。';}
+      function unknown(){if(stopped||pending!==request)return;failed=true;if(!READS.has(command))uncertain={command,input:request.input,operationId};else flow=null;if(command==='sheetPublish')late=request;finish();n.status.textContent=READS.has(command)?'取得できませんでした。再読み込みしてください。':'保存結果を確認できません。同じ操作で結果を再確認してください。';if(command==='sheetPublish'){n.status.textContent='公開結果を待っています。この画面のままお待ちください。保存失敗とは限りません。';n['publish-result'].textContent='公開結果はまだ確認できていません。保存失敗とは限りません。';}else if(command==='sheetRead')n['publish-result'].textContent='公開前の確認を取得できませんでした。この操作では公開していません。';}
       request.timer=setTimeout(unknown,30000);
       const form=document.createElement('form');form.method='POST';form.action=options.gasUrl;form.target='tlhScheduleManagementFrame';form.hidden=true;
       for(const [name,value]of Object.entries({action:ACTION,command,input:request.input,operationId,idToken:proof,nonce:request.nonce,responseKey:request.responseKey})){const field=document.createElement('input');field.type='hidden';field.name=name;field.value=value;form.appendChild(field);}
