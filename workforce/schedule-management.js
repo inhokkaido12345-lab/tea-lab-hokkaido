@@ -180,7 +180,7 @@
     n['sheet-create'].addEventListener('click',()=>{if(canAct())review({command:'sheetCreate',input:{month:n.month.value,audience:'admin'}},n.month.value+'の入力シートを作成します。既存の入力は保持します。新しい月の従業員メモだけ、直近の過去月から初回継承します。');});
     n['deadline-save'].addEventListener('click',()=>{
       if(!canAct())return;const startDay=n['deadline-start'].value,endDay=n['deadline-end'].value;let deadline;
-      try{const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;if(!valid(startDay)||!valid(endDay)||startDay>endDay||!n.deadline.value)throw Error();deadline=new Date(n.deadline.value+':00+09:00').toISOString();}catch(_e){n.status.textContent='希望の開始日・終了日・締切日時を確認してください。';return;}
+      try{const valid=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;if(!valid(startDay)||!valid(endDay)||startDay>endDay||!n.deadline.value)throw Error();deadline=new Date(n.deadline.value+':00+09:00').toISOString();}catch(_e){n.status.textContent='対象シフトの開始日・終了日と、申請の締切日時を確認してください。';return;}
       review({command:'deadlineRange',input:{month:snapshot.month,audience:'admin',startDay,endDay,deadline,expectedDeadlineRevision:snapshot.halves.FIRST.deadlineRevision||0}},startDay+'〜'+endDay+'の希望を、'+new Date(deadline).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+'（日本時間）に締め切ります。重なる日は今回の締切を優先し、既に届いた申請は残します。設定しますか？');
     });
     n.publish.addEventListener('click',()=>{if(!canAct()||n.publish.disabled)return;flow={confirmed:true,month:n.month.value};n['publish-result'].textContent=n.month.value+' 公開内容を確認しています。この画面のままお待ちください。';options.onPublishStart?.();void send('sheetRead',{month:flow.month,audience:'admin'});});
