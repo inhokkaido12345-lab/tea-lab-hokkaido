@@ -34,20 +34,96 @@
   function cell(value){let text=String(value);if(/^[\s\uFEFF]*[=+\-@]/u.test(text))text="'"+text;return'"'+text.replaceAll('"','""')+'"';}
   /** buildの表示モデルをBOM付きCSV文字列へ。保存先/送信先を決めず、給与計算もしない。 */
   function csv(report){return'\uFEFF'+[headers,...report.rows.map(row=>[report.month,report.employeeCode,report.employeeName,...row,stamp(report.generatedAt)])].map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';}
+  const reportKind='月次勤務記録・日別打刻明細';
+  const reportNotice='取得時点の記録です。記録なしは休日・勤務なしの確定ではありません。未退勤の実働は未確定です。給与計算・法定時間外の確定値ではありません。';
+  const paperColumns=['勤務開始日','区間','出勤（日本時間）','退勤（日本時間）','休憩開始・終了','休憩時間','実働時間','状態'];
+  const paperWidths=[.11,.05,.14,.14,.23,.10,.10,.13];
+  function reportIdentity(r){const [year,month]=r.month.split('-');return r.employeeName+' ／ '+year+'年'+Number(month)+'月';}
+  function reportMeta(r){return '社員番号：'+r.employeeCode+' ／ 取得日時（日本時間）：'+stamp(r.generatedAt)+(r.employeeStatus==='INACTIVE'?' ／ 従業員の利用停止済み':'');}
+  function reportSummary(r){return '退勤済み '+r.completed+'区間 ／ 実働合計 '+duration(r.workedMs)+' ／ 休憩合計 '+duration(r.breakMs)+' ／ 未退勤 '+r.open+'区間（合計は退勤済み区間のみ）';}
+  /** Verify all row text before painting a single, local A4 portrait PNG; no captured UI or network. */
+  function drawPng(canvas,r,workplace=''){
+    canvas.width=2480;canvas.height=3508;
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('PNG_UNAVAILABLE');
+    const w=794,h=1123,pad=38,span=w-pad*2,font='"IBM Plex Sans JP", sans-serif';
+    const widths=paperWidths.map(f=>f*span);
+    const setFont=(size,bold=false)=>{ctx.font=(bold?'700 ':'400 ')+size+'px '+font;};
+    function wrap(value,max,size,bold=false){
+      setFont(size,bold);const out=[];
+      for(const part of String(value).split('\n')){
+        let line='';
+        for(const token of part.match(/[^\s]+\s*|\s+/gu)||[]){
+          if(line&&ctx.measureText(line+token.trimEnd()).width>max){out.push(line.trimEnd());line='';}
+          for(const c of token){
+            if(line&&ctx.measureText(line+c.trimEnd()).width>max){out.push(line.trimEnd());line='';}
+            line+=c;
+          }
+        }
+        out.push(line.trimEnd());
+      }
+      return out;
+    }
+    const head=[
+      [workplace,12,true],[reportKind,12,true],[reportIdentity(r),30,true],
+      [reportMeta(r),11,false],[reportSummary(r),11,false],[reportNotice,10,false]
+    ].filter(([label])=>label);
+    const blocks=head.map(([v,size,bold])=>({lines:wrap(v,span,size,bold),size,bold}));
+    const table=[paperColumns,...r.rows].map((cells,i)=>{
+      const lines=cells.map((v,x)=>wrap(v,widths[x]-6,10,i===0));return{lines,bold:i===0,height:Math.max(...lines.map(a=>a.length))*12+4};
+    });
+    const contentHeight=blocks.reduce((n,b)=>n+(b.size+4)*b.lines.length+3,7)+table.reduce((n,row)=>n+row.height,0);
+    const scale=Math.min(1,(h-pad*2-2)/contentHeight);
+    ctx.scale(canvas.width/w,canvas.height/h);ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
+    ctx.translate(pad,pad);ctx.scale(scale,scale);ctx.textBaseline='top';let y=0;
+    function put(text,x,y,size,bold=false){setFont(size,bold);ctx.fillStyle='#182121';ctx.fillText(text,x,y);}
+    for(const b of blocks){for(const line of b.lines){put(line,0,y,b.size,b.bold);y+=b.size+4;}y+=3;}y+=7;
+    for(const row of table){let x=0;row.lines.forEach((lines,index)=>{
+      if(row.bold){ctx.fillStyle='#e5ebe9';ctx.fillRect(x,y,widths[index],row.height);}
+      ctx.strokeStyle='#b5bcbc';ctx.lineWidth=.6;ctx.strokeRect(x,y,widths[index],row.height);
+      for(const [lineIndex,line] of lines.entries())put(line,x+3,y+2+lineIndex*12,10,row.bold);
+      x+=widths[index];
+    });y+=row.height;}
+    return canvas;
+  }
   /** initは無通信。setReportでのみ出力を開き、clearは既存ObjectURLと人物情報を破棄する。 */
   function init(){
-    const n=Object.fromEntries(['csv','print','status','title','print-identity','meta','summary','rows'].map(k=>[k,document.getElementById('report-'+k)])),section=document.getElementById('monthly-report');let report=null,url=null,stopped=false;
-    function clear(){report=null;section.hidden=true;n.rows.replaceChildren();for(const key of ['title','print-identity','meta','summary'])n[key].textContent='';n.csv.disabled=true;n.print.disabled=true;if(url){URL.revokeObjectURL(url);url=null;}n.status.textContent='記録の取得後に出力できます。';}
-    function setReport(value){if(stopped)return;clear();report=build(value);const [year,month]=report.month.split('-');
-      const identity=report.employeeName+' ／ '+year+'年'+Number(month)+'月';
-      n.title.textContent=identity;n['print-identity'].textContent=identity+' ／ 社員番号 '+report.employeeCode;
-      n.meta.textContent='社員番号：'+report.employeeCode+' ／ 取得日時（日本時間）：'+stamp(report.generatedAt)+(report.employeeStatus==='INACTIVE'?' ／ 従業員の利用停止済み':'');
-      n.summary.textContent='退勤済み '+report.completed+'区間 ／ 実働合計 '+duration(report.workedMs)+' ／ 休憩合計 '+duration(report.breakMs)+' ／ 未退勤 '+report.open+'区間（合計は退勤済み区間のみ）';
-      for(const row of report.rows){const tr=document.createElement('tr');for(const value of row){const td=document.createElement('td');td.textContent=value;tr.appendChild(td);}n.rows.appendChild(tr);}section.hidden=false;n.csv.disabled=false;n.print.disabled=false;n.status.textContent=report.open?'未退勤の区間があります。未確定部分を確認してから提出してください。':'取得時点の記録を出力できます。内容を確認してから提出してください。';
+    const n=Object.fromEntries(['csv','print','png','status','title','meta','summary','rows'].map(k=>[k,document.getElementById('report-'+k)])),section=document.getElementById('monthly-report');let report=null,url=null,pngUrl=null,pngBusy=false,generation=0,stopped=false;
+    const printClass='report-paper-mode';
+    function resetPaper(){section.classList?.remove(printClass);section.style?.removeProperty('--report-print-scale');}
+    function fitPaper(){
+      if(!report||stopped||section.hidden||!section.classList||!section.style)return;
+      section.style.removeProperty('--report-print-scale');section.classList.add(printClass);
+      const height=section.getBoundingClientRect().height;
+      // A4 portrait minus 10 mm margins, with room above for the workplace line and rounding.
+      if(height>0)section.style.setProperty('--report-print-scale',String(Math.min(1,(264*96/25.4)/height)));
+    }
+    function clear(){generation++;pngBusy=false;resetPaper();if(pngUrl){URL.revokeObjectURL(pngUrl);pngUrl=null;}report=null;section.hidden=true;n.rows.replaceChildren();for(const key of ['title','meta','summary'])n[key].textContent='';n.csv.disabled=true;n.print.disabled=true;n.png.disabled=true;if(url){URL.revokeObjectURL(url);url=null;}n.status.textContent='記録の取得後に出力できます。';}
+    function setReport(value){if(stopped)return;clear();report=build(value);n.title.textContent=reportIdentity(report);n.meta.textContent=reportMeta(report);
+      n.summary.textContent=reportSummary(report);
+      for(const row of report.rows){const tr=document.createElement('tr');for(const value of row){const td=document.createElement('td');td.textContent=value;tr.appendChild(td);}n.rows.appendChild(tr);}section.hidden=false;n.csv.disabled=false;n.print.disabled=false;n.png.disabled=false;n.status.textContent=report.open?'未退勤の区間があります。未確定部分を確認してから提出してください。':'取得時点の記録を出力できます。内容を確認してから提出してください。';
     }
     n.csv.addEventListener('click',()=>{if(!report||stopped)return;try{if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(new Blob([csv(report)],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='timecard_'+report.employeeCode+'_'+report.month+'.csv';document.body.appendChild(a);a.click();a.remove();n.status.textContent='CSVの保存を開始しました。保存先と内容を確認してください。';}catch(_e){n.status.textContent='CSVを保存できません。印刷・PDF保存か、もう一度CSV保存を選んでください。';}});
     n.print.addEventListener('click',()=>{if(!report||stopped)return;try{if(typeof global.print!=='function')throw Error('PRINT_UNAVAILABLE');global.print();}catch(_e){n.status.textContent='印刷画面を開けません。CSV保存、または印刷できるブラウザで開き直してください。';}});
+    n.png.addEventListener('click',async()=>{
+      if(!report||stopped||pngBusy)return;
+      const current=report,token=generation;let canvas;pngBusy=true;n.png.disabled=true;n.status.textContent='PNG画像を作成しています…';
+      try{
+        if(document.fonts?.ready)await document.fonts.ready;
+        if(stopped||generation!==token||report!==current)return;
+        const workplace=document.querySelector?.('.current-workplace-mark')?.innerText?.trim().replace(/\s*\n\s*/g,' ／ ')||'';
+        canvas=drawPng(document.createElement('canvas'),current,workplace);
+        const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('PNG_UNAVAILABLE')),'image/png'));
+        if(stopped||generation!==token||report!==current)return;
+        if(pngUrl)URL.revokeObjectURL(pngUrl);pngUrl=URL.createObjectURL(blob);
+        const a=document.createElement('a');a.href=pngUrl;a.download='timecard_'+current.employeeCode+'_'+current.month+'.png';document.body.appendChild(a);a.click();a.remove();
+        n.status.textContent='PNGの保存を開始しました。';
+        const link=document.createElement('a');link.href=pngUrl;link.target='_blank';link.rel='noopener';link.textContent='画像を開く';n.status.appendChild(link);
+      }catch(_e){if(generation===token&&report===current)n.status.textContent='PNGを保存できません。印刷・PDF保存をお試しください。';}
+      finally{if(canvas){canvas.width=0;canvas.height=0;}if(generation===token){pngBusy=false;n.png.disabled=!report||stopped;}}
+    });
+    global.addEventListener('beforeprint',fitPaper);
+    global.addEventListener('afterprint',resetPaper);
     global.addEventListener('pagehide',()=>{stopped=true;clear();});clear();return Object.freeze({clear,setReport});
   }
-  global.TlhMonthlyReport=Object.freeze({init,build,csv,stamp,duration});
+  global.TlhMonthlyReport=Object.freeze({init,build,csv,stamp,duration,drawPng});
 })(window);

@@ -24,15 +24,21 @@ try{
  await page.evaluate(()=>document.querySelector('link[href*="monthly-report.css"]').disabled=false);
  await page.locator('#monthly-report .table-scroll').waitFor({state:'visible'});
  assert.equal(await page.locator('#report-title').innerText(),'架空提出社員 ／ 2026年11月');
- assert.equal(await page.locator('#report-print-identity').isVisible(),true);
+ await page.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
  const pointSizes=await page.evaluate(()=>['#report-title','.report-kind','#report-meta'].map(s=>parseFloat(getComputedStyle(document.querySelector(s)).fontSize)));
  assert.ok(pointSizes[0]>pointSizes[1]*1.8 && pointSizes[1]>pointSizes[2],JSON.stringify(pointSizes));
  assert.equal(await page.locator('#report-rows tr').count(),31);
  const text=await page.locator('#report-rows').innerText();
  for(const value of ['2026-11-01 09:00:00.000','2026-11-01 10:00:00.000','2026-11-01 10:30:00.000','2026-11-01 11:00:00.000','2026-11-01 11:15:00.000','2026-11-01 14:00:00.000','2026-11-01 17:00:00.000','2026-11-03 11:00:00.123','2026-11-30'])assert.ok(text.includes(value),value);
+ await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
  await page.pdf({path:path.join(out,'monthly-attendance-details-sample.pdf'),printBackground:true,preferCSSPageSize:true});
- await page.screenshot({path:path.join(out,'print-layout.png'),fullPage:true});
- for(const width of [390,1280]){await page.emulateMedia({media:'screen'});await page.setViewportSize({width,height:900});assert.equal(await page.locator('#report-print-identity').isVisible(),false);assert.equal(await page.locator('#monthly-report .table-scroll').isVisible(),true);}
+ const pngWait=page.waitForEvent('download');
+ await page.emulateMedia({media:'screen'});
+ await page.locator('#report-png').click();
+ const png=await pngWait;assert.equal(png.suggestedFilename(),'timecard_RPT001_2026-11.png');
+ const pngPath=path.join(out,'monthly-attendance-details-sample.png');await png.saveAs(pngPath);
+ const bytes=await fs.readFile(pngPath);assert.equal(bytes.toString('ascii',12,16),'IHDR');assert.equal(bytes.readUInt32BE(16),2480);assert.equal(bytes.readUInt32BE(20),3508);
+ for(const width of [390,1280]){await page.emulateMedia({media:'screen'});await page.setViewportSize({width,height:900});assert.equal(await page.locator('#monthly-report .table-scroll').isVisible(),true);}
  await page.emulateMedia({media:'print'});await page.evaluate(()=>document.getElementById('monthly-report').hidden=true);assert.equal(await page.locator('#monthly-report').isVisible(),false,'Hidden/unverified report must stay hidden in print');
  await fs.writeFile(path.join(out,'verified.json'),JSON.stringify({fixture:'FAKE_EMPLOYEE_ONLY',oldBugReproduced:true,detailedRows:31,screenWidths:[390,1280],printDetailsVisible:true,hiddenReportRemainsHidden:true,network:'FILE_ONLY',pdf:path.join(out,'monthly-attendance-details-sample.pdf')},null,2));
  console.log(JSON.stringify({code:'MONTHLY_REPORT_PRINT_VERIFIED',rows:31,pdf:path.join(out,'monthly-attendance-details-sample.pdf')}));

@@ -11,5 +11,7 @@ for value in values:
 for index, page in enumerate(reader.pages, start=1):
     page_text = re.sub(r'\s+', '', page.extract_text())
     assert '架空提出社員' in page_text and '2026年11月' in page_text and 'RPT001' in page_text, f'Missing report identity on page {index}'
-assert len(reader.pages)==2, 'Inspect unexpected pagination'
+assert len(reader.pages)==1, 'Submission must be exactly one page'
+assert reader.pages[0].mediabox.width < reader.pages[0].mediabox.height, 'Expected portrait A4'
+assert 594 < float(reader.pages[0].mediabox.width) < 596 and 841 < float(reader.pages[0].mediabox.height) < 843, 'Expected A4 size'
 print(json.dumps({'code':'MONTHLY_PDF_TEXT_VERIFIED','days':30,'pages':len(reader.pages),'allPunchTimesAndTotals':True}))

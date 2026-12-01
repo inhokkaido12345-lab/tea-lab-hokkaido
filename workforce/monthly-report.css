@@ -17,34 +17,36 @@ body.monthly-report-page #monthly-report #report-title {
   margin:0 0 .2em; font-size:clamp(1.5rem,4vw,2.1rem); line-height:1.25; font-weight:700;
   overflow-wrap:anywhere;
 }
-body.monthly-report-page #monthly-report .report-print-identity { display:none; }
+/* Apply the same compact rules at actual print time and during the pre-print measurement. */
+body.monthly-report-page #monthly-report.report-paper-mode {
+  box-sizing:border-box; width:190mm; max-width:none; margin:0; padding:0; border:0; box-shadow:none; background:#fff; color:#151818;
+}
+body.monthly-report-page #monthly-report.report-paper-mode > .table-scroll { display:block; overflow:visible; margin:4pt 0 0; }
+body.monthly-report-page #monthly-report.report-paper-mode .report-heading { margin:0 0 4pt; }
+body.monthly-report-page #monthly-report.report-paper-mode p { margin:1.5pt 0; font-size:8pt; line-height:1.2; }
+body.monthly-report-page #monthly-report.report-paper-mode .report-kind { font-size:9pt; }
+body.monthly-report-page #monthly-report.report-paper-mode #report-title { margin:0 0 2pt; font-size:22pt; line-height:1.12; color:#111; }
+body.monthly-report-page #monthly-report.report-paper-mode table { table-layout:fixed; min-width:0!important; width:100%; border-collapse:collapse; }
+body.monthly-report-page #monthly-report.report-paper-mode :is(th,td) {
+  padding:1.25pt 2pt; border:.5pt solid #b5bcbc; font-size:7.8pt; line-height:1.17; overflow-wrap:anywhere; vertical-align:top;
+}
+#monthly-report.report-paper-mode th:nth-child(1) { width:11%; }
+#monthly-report.report-paper-mode th:nth-child(2) { width:5%; }
+#monthly-report.report-paper-mode th:nth-child(3),#monthly-report.report-paper-mode th:nth-child(4) { width:14%; }
+#monthly-report.report-paper-mode th:nth-child(5) { width:23%; }
+#monthly-report.report-paper-mode th:nth-child(6),#monthly-report.report-paper-mode th:nth-child(7) { width:10%; }
+#monthly-report.report-paper-mode th:nth-child(8) { width:13%; }
+#monthly-report.report-paper-mode td:nth-child(1),#monthly-report.report-paper-mode td:nth-child(6),#monthly-report.report-paper-mode td:nth-child(7) { white-space:nowrap; }
+#monthly-report.report-paper-mode th { white-space:normal; }
 @media print {
+  @page { size:A4 portrait; margin:10mm; }
   html:root { background:#fff; }
-  body.monthly-report-page #monthly-report:not([hidden]) > .table-scroll {
-    display:block !important;
-    overflow:visible;
-    margin-top:12px;
-  }
-  body.monthly-report-page > .current-workplace-mark { margin:0 0 8px; padding:6px 10px; font-size:9pt; line-height:1.25; }
-  body.monthly-report-page #monthly-report { background:#fff; }
-  body.monthly-report-page #monthly-report .report-heading { margin:0 0 5pt; break-inside:avoid; }
-  body.monthly-report-page #monthly-report .report-kind { margin:0 0 2pt; font-size:10pt; }
-  body.monthly-report-page #monthly-report #report-title { margin:0 0 2pt; font-size:23pt; line-height:1.14; color:#111; }
-  body.monthly-report-page #monthly-report .report-print-identity { display:table-row; }
-  body.monthly-report-page #monthly-report .report-print-identity td { padding:3px 4px; font-weight:600; text-align:left; white-space:normal; }
-  body.monthly-report-page #monthly-report p { margin:4px 0; font-size:9pt; line-height:1.35; }
-  body.monthly-report-page #monthly-report table { table-layout:fixed; line-height:1.3; }
-  body.monthly-report-page #monthly-report th,
-  body.monthly-report-page #monthly-report td { padding:4px; font-size:8.5pt; }
-  #monthly-report th:nth-child(1) { width:10%; }
-  #monthly-report th:nth-child(2) { width:4%; }
-  #monthly-report th:nth-child(3),#monthly-report th:nth-child(4) { width:15%; }
-  #monthly-report th:nth-child(5) { width:24%; }
-  #monthly-report th:nth-child(6),#monthly-report th:nth-child(7) { width:9%; }
-  #monthly-report th:nth-child(8) { width:14%; }
-  #monthly-report td:nth-child(1),#monthly-report td:nth-child(6),#monthly-report td:nth-child(7) { white-space:nowrap; overflow-wrap:normal; }
+  body.monthly-report-page > .current-workplace-mark { max-width:none; margin:0 0 3mm; padding:0 0 1mm; border:0; background:none; gap:0; flex-direction:row; align-items:baseline; line-height:1.2; }
+  body.monthly-report-page > .current-workplace-mark strong { font-size:10pt; }
+  body.monthly-report-page > .current-workplace-mark span { margin-left:4mm; font-size:8pt; }
+  body.monthly-report-page #monthly-report:not([hidden]) > .table-scroll { display:block !important; overflow:visible; }
+  body.monthly-report-page #monthly-report.report-paper-mode { zoom:var(--report-print-scale,1); }
   #monthly-report thead { display:table-header-group; }
   #monthly-report tbody { display:table-row-group; }
   #monthly-report tr { break-inside:avoid; page-break-inside:avoid; }
-  #monthly-report th { white-space:normal; }
 }
