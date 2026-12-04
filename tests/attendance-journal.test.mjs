@@ -93,7 +93,7 @@ test('cards show only signed validated records and clear old employee data at in
   h.click();await h.reply(h.sent[0],'JOURNAL_READY',j,{mac:'0'.repeat(64)});assert.equal(h.n('cards').children.length,0);
   await h.reply(h.sent[0],'JOURNAL_READY',j);assert.equal(h.n('cards').children.length,3);
   const card=h.n('cards').children[2];assert.equal(card.children[0].children[0].textContent,'2026-11-01');assert.match(card.children[2].textContent,/1時間00分/);
-  assert.equal(h.n('cards').children[0].children[2].children[1].textContent,'予定未設定あり');
+  assert.equal(h.n('cards').children[0].children[2].children[1].textContent,'旧予定の表示がない日あり');
   h.n('employee').events.input();assert.equal(h.n('cards').children.length,0);
   h.click();await h.reply(h.sent[1],'JOURNAL_READY',j);h.handlers.pagehide();assert.equal(h.n('cards').children.length,0);
 });
