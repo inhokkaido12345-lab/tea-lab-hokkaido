@@ -114,7 +114,7 @@
     const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
     if(!day){
       const completed=journal.days.filter(row=>row.state==='COMPLETED'),metrics=node('div','','metric-grid');
-      for(const [label,value]of [['実働合計',duration(completed.reduce((sum,row)=>sum+row.workedMs,0))],['完了勤務日数',completed.length+'日'],['予定超過',completed.some(row=>row.excessMs===null)?'予定未設定あり':duration(completed.reduce((sum,row)=>sum+row.excessMs,0))]]){
+      for(const [label,value]of [['実働合計',duration(completed.reduce((sum,row)=>sum+row.workedMs,0))],['完了勤務日数',completed.length+'日'],['予定超過',completed.some(row=>row.excessMs===null)?'旧予定の表示がない日あり':duration(completed.reduce((sum,row)=>sum+row.excessMs,0))]]){
         const item=node('div','');item.appendChild(node('span',label));item.appendChild(node('strong',value));metrics.appendChild(item);
       }container.appendChild(metrics);
       container.appendChild(node('p','完了分のみ集計・時刻は日本時間','footnote'));
@@ -128,7 +128,7 @@
       head.appendChild(node('strong',row.day));head.appendChild(node('span',stateLabels[row.state],'record-status'));card.appendChild(head);
       card.appendChild(node('p',row.sessions&&row.sessions.length>1?row.sessions.length+'回の勤務（中抜けを除く）':row.clockIn?clock(row.clockIn)+' — '+(row.clockOut?clock(row.clockOut):'未退勤'):'まだ打刻はありません','record-times'));
       card.appendChild(node('p','実働 '+duration(row.workedMs)+' / 休憩 '+(row.state==='NO_RECORD'?'—':duration(row.breakMs)),'record-detail'));
-      card.appendChild(node('p',row.plannedStart?'予定 '+clock(row.plannedStart)+' — '+clock(row.plannedEnd)+'\n予定休憩 '+row.plannedBreakMinutes+'分':'予定は登録されていません','record-plan'));
+      card.appendChild(node('p',row.plannedStart?'予定 '+clock(row.plannedStart)+' — '+clock(row.plannedEnd)+'\n予定休憩 '+row.plannedBreakMinutes+'分':'旧予定の表示なし','record-plan'));
       card.appendChild(node('p','予定超過 '+duration(row.excessMs),'record-excess footnote'));container.appendChild(card);
       if(row.sessions&&row.sessions.length){
         const list=node('ol','','session-list');
@@ -194,7 +194,7 @@
           for(const row of j.days){
             const tr=document.createElement('tr');
             const values=[row.day,stateLabels[row.state],clock(row.clockIn),clock(row.clockOut),duration(row.breakMs),duration(row.workedMs),
-              clock(row.plannedStart),clock(row.plannedEnd),row.plannedBreakMinutes===null?'予定なし':row.plannedBreakMinutes+'分',duration(row.excessMs)];
+              clock(row.plannedStart),clock(row.plannedEnd),row.plannedBreakMinutes===null?'—':row.plannedBreakMinutes+'分',duration(row.excessMs)];
             for(const value of values){const td=document.createElement('td');td.textContent=value;tr.appendChild(td);}n.rows.appendChild(tr);
           }
           n.caption.textContent=j.month+' / '+(r.mode==='admin'?'指定した従業員':'自分')+' / 日本時間';n.table.hidden=false;
