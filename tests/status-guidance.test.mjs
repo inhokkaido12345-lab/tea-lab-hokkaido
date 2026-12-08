@@ -4,6 +4,8 @@ test('status remedies distinguish uncertain writes, expired login and ordinary r
  assert.match(guide('保存結果を確認できません。同じ操作で再確認してください。'),/送信ボタンを押し直さず/);
  assert.match(guide('応答を確認できません。記録の変更は行っていません。'),/更新／再読み込み/);
  assert.doesNotMatch(guide('応答を確認できません。記録の変更は行っていません。'),/同じ操作/);
+ assert.match(guide('応答を確認できません。打刻前の状態を確認し直してください。'),/勤務状態を更新/);
+ assert.doesNotMatch(guide('応答を確認できません。打刻前の状態を確認し直してください。'),/同じ操作で再確認/);
  assert.match(guide('LINEでログインし直してください。'),/元の画面/);
  assert.match(guide('シフトを取得できませんでした。'),/通信状況/);
  assert.match(guide('入力シートに修正が必要な箇所が5件あります。'),/表示されたセル/);

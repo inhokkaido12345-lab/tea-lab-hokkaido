@@ -34,7 +34,11 @@ test('all entry pages are initially locked and use a dedicated read-only gate wi
   assert.match(read('index.html'),/id="manager-tab"[^>]*\bdisabled\b/);
   assert.match(read('admin-timecard-records.html'),/id="journal-admin-option"[^>]*\bdisabled\b/);
   for(const id of ['change-direct-option','change-review-option'])assert.ok(new RegExp('id="'+id+'"[^>]*\\bdisabled\\b').test(read('admin-day-change.html')));
-  for(const page of ['index.html','admin-timecard-records.html','admin-day-change.html'])assert.ok(read(page).includes('name="tlhAdminAccessFrame"'));
+  assert.ok(read('index.html').includes('name="tlhAdminAccessFrame"'));
+  for(const page of ['admin-timecard-records.html','admin-day-change.html']){
+    assert.ok(read(page).includes('name="tlhAdminOverviewFrame"'));
+    if(page==='admin-timecard-records.html')assert.doesNotMatch(read(page),/name="tlhAdminAccessFrame"/);
+  }
   for(const page of ['day-change.html','timecard-records.html'])assert.doesNotMatch(read(page),/admin-access\.js|pending-approvals\.js/);
   assert.doesNotMatch(read('admin-access.js'),/localStorage|sessionStorage|console\.|bridgeRecordPunch|bridgeIssueStaffInvitation/);
 });

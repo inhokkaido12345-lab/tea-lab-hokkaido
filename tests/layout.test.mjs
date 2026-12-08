@@ -59,20 +59,26 @@ async function harness({ loggedIn = true, proof = 'fake.jwt.proof', inClient = t
     depart(){for(const fn of handlers.pagehide||[])fn();},
     click(id) { node(id).events.click(); },
     key(id, key) { let prevented = false; node(id).events.keydown({ key, preventDefault() { prevented = true; } }); return prevented; },
-    async replyAccess(code='STAFF_ADMIN_READY',punchCode='PUNCH_DISABLED') {
-      const batch=wire.find(r=>r.action==='bridgeReadHomeV1');if(!batch)return;
-      const replies=JSON.parse(batch.requests).map(r=>{
+    async replyStartupPhase(index,code='STAFF_ADMIN_READY',punchCode='PUNCH_DISABLED') {
+      const batch=wire.filter(r=>r.action==='bridgeReadHomeV1')[index];assert.ok(batch,'expected startup request '+index);
+      const requests=JSON.parse(batch.requests);
+      const replies=requests.map(r=>{
         const data={type:r.action==='bridgeCheckStaffEnrollment'?'TLH_BRIDGE_STAFF_ENROLLMENT':r.action==='bridgeGetPunchReadiness'?'TLH_BRIDGE_PUNCH':'TLH_BRIDGE_ATTENDANCE_JOURNAL',nonce:r.nonce,action:r.action,
           code:r.action==='bridgeCheckStaffEnrollment'?code:r.action==='bridgeGetPunchReadiness'?punchCode:'JOURNAL_UNAVAILABLE'};
-        if(r.action==='bridgeGetPunchReadiness')data.revision='';if(r.action==='bridgeGetAttendanceJournalV2')data.journal='';
+        if(r.action==='bridgeGetPunchReadiness')data.revision=punchCode.startsWith('PUNCH_READY_')?'1'.repeat(64):'';if(r.action==='bridgeGetAttendanceJournalV2')data.journal='';
         data.mac=createHmac('sha256',r.responseKey).update(Object.values(data).join('\n')).digest('hex');return data;
       });
       const data={type:'TLH_BRIDGE_READ_HOME_V1',nonce:batch.nonce,action:batch.action,code:'READ_HOME_READY',replies:JSON.stringify(replies)};
       data.mac=createHmac('sha256',batch.responseKey).update(Object.values(data).join('\n')).digest('hex');
       for(const fn of handlers.message)await fn({origin:'null',source:node('home-read-frame').contentWindow,data});
       // Await the actual WebCrypto completion, not a machine-speed-dependent number of event-loop turns.
-      const deadline=Date.now()+2000;while(['admin-access-status','punch-status','journal-status'].some(id=>node(id).getAttribute('aria-busy')==='true')){assert.ok(Date.now()<deadline,'startup child verification did not settle');await new Promise(resolve=>setTimeout(resolve,1));}
+      const statuses=requests.map(r=>({bridgeCheckStaffEnrollment:'admin-access-status',bridgeGetPunchReadiness:'punch-status',bridgeGetAttendanceJournalV2:'journal-status'})[r.action]);
+      const deadline=Date.now()+2000;while(statuses.some(id=>node(id).getAttribute('aria-busy')==='true')){assert.ok(Date.now()<deadline,'startup child verification did not settle');await new Promise(resolve=>setTimeout(resolve,1));}
       await new Promise(resolve=>setImmediate(resolve));
+    },
+    async replyAccess(code='STAFF_ADMIN_READY',punchCode='PUNCH_DISABLED') {
+      await this.replyStartupPhase(0,code,punchCode);
+      await this.replyStartupPhase(1,code,punchCode);
     },
     async replyAccount(code='ACCOUNT_INFO_READY'){
       const request=sent.findLast(r=>r.action==='bridgeGetAccountInfo'),data={type:'TLH_BRIDGE_ACCOUNT_INFO',action:request.action,nonce:request.nonce,code,info:code==='ACCOUNT_INFO_READY'?JSON.stringify(sampleAccountInfo()):''};
@@ -89,18 +95,27 @@ async function harness({ loggedIn = true, proof = 'fake.jwt.proof', inClient = t
   };
 }
 
-test('startup makes one POST for role, punch and today; employee denial keeps management closed',async()=>{
+test('startup makes signed readiness usable before either other read settles; employee denial keeps management closed',async()=>{
  const h=await harness();assert.equal(h.wire.length,1);assert.equal(h.wire[0].action,'bridgeReadHomeV1');
- assert.deepEqual(h.sent.map(r=>r.action),['bridgeCheckStaffEnrollment','bridgeGetPunchReadiness','bridgeGetAttendanceJournalV2']);
- assert.equal(h.node('manager-tab').disabled,true);await h.replyAccess('TLH_ADMIN_REQUIRED');assert.equal(h.wire.length,1);
- assert.equal(h.node('manager-tab').disabled,true);assert.equal(h.node('punch-status').textContent,'打刻受付は停止中です。');
+ assert.deepEqual(h.sent.map(r=>r.action),['bridgeGetPunchReadiness']);
+ assert.equal(h.node('manager-tab').disabled,true);assert.equal(h.node('punch-in').hidden,true);
+ await h.replyStartupPhase(0,'TLH_ADMIN_REQUIRED','PUNCH_READY_OFF');
+ assert.deepEqual(h.sent.map(r=>r.action),['bridgeGetPunchReadiness','bridgeCheckStaffEnrollment','bridgeGetAttendanceJournalV2']);
+ assert.equal(h.node('punch-in').hidden,false);assert.equal(h.node('punch-in').disabled,false);
+ assert.equal(h.node('journal-status').attributes['aria-busy'],'true');assert.equal(h.node('manager-tab').disabled,true);
+ await h.replyStartupPhase(1,'TLH_ADMIN_REQUIRED');
+ assert.equal(h.wire.length,2);assert.equal(h.node('manager-tab').disabled,true);
  assert.equal(h.node('journal-status').attributes['aria-busy'],'false');
- for(const id of ['punch-in','punch-out','punch-break-start','punch-break-end'])assert.equal(h.node(id).hidden,true);
+ assert.ok(h.sent.every(r=>r.action!=='bridgeRecordPunch'));
 });
-test('admin overview waits for the startup batch; timeout closes management and never retries writes',async()=>{
- const h=await harness();await h.replyAccess();assert.equal(h.wire.length,2);assert.equal(h.wire[1].action,'bridgeGetAdminOverview');
- const failed=await harness();for(const fn of [...failed.timers.values()])fn();await new Promise(resolve=>setImmediate(resolve));
- assert.equal(failed.node('manager-tab').disabled,true);assert.equal(failed.wire.length,1);assert.ok(failed.sent.every(r=>r.action!=='bridgeRecordPunch'));
+test('admin overview waits for the signed role reply; timeouts close management and never retry writes',async()=>{
+ const h=await harness();await h.replyStartupPhase(0);assert.equal(h.wire.length,2);
+ assert.ok(!h.wire.some(r=>r.action==='bridgeGetAdminOverview'));
+ await h.replyStartupPhase(1);assert.equal(h.wire.length,3);assert.equal(h.wire[2].action,'bridgeGetAdminOverview');
+ const failed=await harness();
+ for(let i=0;i<2;i++){for(const fn of [...failed.timers.values()])fn();await new Promise(resolve=>setImmediate(resolve));}
+ assert.equal(failed.node('manager-tab').disabled,true);assert.equal(failed.wire.length,2);
+ assert.ok(failed.sent.every(r=>r.action!=='bridgeRecordPunch'));assert.equal(failed.node('punch-in').hidden,true);
 });
 
 test('More tab loads own account inline once, reuses its result on return, and refreshes only by request',async()=>{
@@ -135,7 +150,7 @@ test('login return uses normal startup; SDK failure and LIFF-internal state neve
   const returned=await harness({inClient:false});
   assert.equal(returned.node('home-line-login').hidden,true);assert.equal(returned.loginCalls.length,0);
   assert.equal(returned.wire[0].action,'bridgeReadHomeV1');
-  assert.equal(returned.sent.length,3);assert.equal(returned.node('manager-tab').disabled,true);await returned.replyAccess('TLH_ADMIN_REQUIRED');assert.equal(returned.wire.length,1);
+  assert.equal(returned.sent.length,1);assert.equal(returned.node('manager-tab').disabled,true);await returned.replyAccess('TLH_ADMIN_REQUIRED');assert.equal(returned.wire.length,2);
   for(const options of [{loggedIn:false,inClient:true},{loggedIn:false,inClient:false,initFailure:true}]){
     const h=await harness(options);assert.equal(h.node('home-line-login').hidden,true);h.click('home-line-login');assert.equal(h.loginCalls.length,0);assert.equal(h.sent.length,0);
   }
@@ -188,7 +203,7 @@ test('signed closed reception in startup stays closed through view changes and s
  const h=await harness();await h.replyAccess('TLH_ADMIN_REQUIRED');h.click('manager-tab');h.click('employee-tab');
  assert.equal(h.node('punch-status').textContent,'打刻受付は停止中です。');
  for(const id of ['punch-in','punch-out','punch-break-start','punch-break-end'])assert.equal(h.node(id).hidden,true);
- assert.equal(h.wire.length,1);assert.equal(h.sent.length,3);
+ assert.equal(h.wire.length,2);assert.equal(h.sent.length,3);
 });
 
 test('layout source cannot send, store, authorize, expose secret values or overwrite controller controls', () => {
@@ -248,7 +263,7 @@ test('early SDK starts once; until ready there is no POST or enabled punch, even
  assert.equal(h.initCalls(),1);assert.equal(h.wire.length,0);assert.equal(h.node('punch-section').hidden,true);
  h.click('records-tab');h.click('employee-tab');assert.equal(h.wire.length,0);
  release();await new Promise(r=>setImmediate(r));assert.equal(h.initCalls(),1);assert.equal(h.wire.length,1);
- assert.deepEqual(h.sent.map(r=>r.action),['bridgeCheckStaffEnrollment','bridgeGetPunchReadiness','bridgeGetAttendanceJournalV2']);
+ assert.deepEqual(h.sent.map(r=>r.action),['bridgeGetPunchReadiness']);
 });
 test('late SDK completion after pagehide never revives punch or initiates a request',async()=>{
  let release;const initGate=new Promise(r=>release=r),h=await harness({initGate});

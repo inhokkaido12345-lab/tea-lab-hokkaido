@@ -13,7 +13,7 @@ const journal=(worked=false)=>({month,days:Array.from({length:30},(_,i)=>{
  return {day:month+'-'+String(i+1).padStart(2,'0'),clockIn:current?day+'T00:00:00.000Z':'',clockOut:done?day+'T01:00:00.000Z':'',breakMs:0,workedMs:done?3600000:null,state:done?'COMPLETED':current?'WORKING':'NO_RECORD',plannedStart:'',plannedEnd:'',plannedBreakMinutes:null,plannedWorkedMs:null,excessMs:null};
 })});
 function harness(){
- const nodes=new Map(),handlers=new Map(),posted=[],pending=[],timers=new Map();let seq=0,proof='fake.jwt.one',now=Date.parse(day+'T02:00:00.000Z');
+ const nodes=new Map(),handlers=new Map(),posted=[],pending=[],readGroups=[],timers=new Map();let seq=0,proof='fake.jwt.one',now=Date.parse(day+'T02:00:00.000Z');
  const el=id=>({id,attributes:new Map(),events:new Map(),children:[],textContent:'',hidden:true,disabled:false,value:'',contentWindow:{},
   addEventListener(k,f){this.events.set(k,f);},appendChild(n){this.children.push(n);},replaceChildren(){this.children=[];},
   setAttribute(k,v){this.attributes.set(k,v);},getAttribute(k){return this.attributes.get(k);},remove(){},
@@ -29,7 +29,7 @@ function harness(){
  const context={window,crypto:webcrypto,Uint8Array,TextEncoder,Date:Clock,Intl,document:{getElementById:byId,currentScript:null,createElement:el,body:el('body'),hidden:false,
     addEventListener(k,f){documentEvents.set(k,f);}},
   GAS_URL:'https://script.google.com/fixture',homeReady:true,homePane:'employee',homeReads,console:{info(){}},
-  autoReads:{invalidate(){},together(keys,allowed){if(allowed())for(const k of keys)click(({punch:'punch-check',today:'journal-check',daily:'daily-summary-check',monthly:'monthly-work-check'})[k]);}},
+  autoReads:{invalidate(){},together(keys,allowed){if(allowed()){readGroups.push(Array.from(keys));for(const k of keys)click(({punch:'punch-check',today:'journal-check',daily:'daily-summary-check',monthly:'monthly-work-check'})[k]);}}},
   setTimeout(f,delay){timers.set(++seq,f);timerDelays.set(seq,delay);return seq;},clearTimeout(i){timers.delete(i);timerDelays.delete(i);}};
  const load=code=>vm.runInNewContext(code,context);
  for(const file of ['punch.js','attendance-journal.js','daily-summary.js','monthly-work-summary.js'])load(read(file));
@@ -46,7 +46,7 @@ function harness(){
    const summary={...(monthly?{workMonth:month,completedDays:0}:{workDate:day}),completedShifts:0,grossMs:0,breakMs:0,workedMs:0,openState:'OFF'};
    send(r,{type:'TLH_BRIDGE_'+name,action:r.q.action,nonce:r.q.nonce,code:name+'_READY',summary:JSON.stringify(summary)},['type','nonce','action','code','summary']);
  }
- return {byId,click,pending,posted,timers,ready,dayReply,saveReply,summaryReply,repaint,observers,
+ return {byId,click,pending,posted,readGroups,timers,ready,dayReply,saveReply,summaryReply,repaint,observers,
   fireDelay(ms){for(const [id,delay] of [...timerDelays])if(delay===ms)timers.get(id)?.();},
   advanceMs:ms=>now+=ms,atUtc:iso=>now=Date.parse(iso),delayList:()=>[...timerDelays.values()],
   hidden(value){context.document.hidden=value;documentEvents.get('visibilitychange')?.();},
@@ -118,6 +118,7 @@ test('Home keeps signed punch confirmation visible while refreshed attendance pr
  assert.equal(receipt.hidden,true,'a forged receipt never renders');
  assert.equal(h.pending.length,2,'a forged reply starts no refresh');
  await h.saveReply(h.posted[0]);assert.match(n('punch-status').textContent,/処理中/);
+ assert.deepEqual(h.readGroups,[['punch'],['today']]);
  assert.equal(receipt.hidden,false);assert.match(receipt.textContent,/出勤を記録しました/);
  assert.equal(n('punch-out').hidden,true);assert.equal(n('punch-out').disabled,true);
  const [freshState,freshDay]=h.pending.slice(2);h.ready(freshState,'WORKING');h.dayReply(freshDay,true);
