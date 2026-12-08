@@ -198,11 +198,35 @@
       const autoReads=global.TlhAutoRead.init();let adminAllowed=false;
       let list=null,overview=null;const editor=init({liff:global.liff,gasUrl:config.gasUrl,audience,batchBlocked:()=>list?.batchBusy?.()===true,onStateChange:()=>list?.refreshControls?.(),onApplied:()=>{if(list)list.invalidate();if(overview)overview.invalidateCount();if(list)autoReads.again('pending',()=>adminAllowed);}});
       if(audience!=='admin')return; // 本人申請ページに管理一覧/起動確認を作らない。
-      overview=global.TlhAdminOverview.init({liff:global.liff,gasUrl:config.gasUrl,select:document.getElementById('change-employee'),canRefresh:()=>!document.getElementById('change-employee').disabled&&document.getElementById('change-commit').disabled});
+      let recovering=false,recoveryUsed=false,recoveryContext=null;
+      function showAdmin(allowed){
+        const changed=adminAllowed!==allowed;adminAllowed=allowed;editor.setAdminAllowed(allowed);
+        document.getElementById('change-direct-option').disabled=!allowed;document.getElementById('change-review-option').disabled=!allowed;
+        list.setAllowed(allowed);
+        if(changed){if(allowed)autoReads.once('pending',()=>adminAllowed);else autoReads.invalidate(['pending']);}
+      }
+      overview=global.TlhAdminOverview.init({liff:global.liff,gasUrl:config.gasUrl,select:document.getElementById('change-employee'),
+        canStart:()=>!recovering,canRefresh:()=>!list?.batchBusy?.()&&!document.getElementById('change-employee').disabled&&document.getElementById('change-commit').disabled,
+        onAuthorization:(allowed,reason)=>{
+          showAdmin(allowed);
+          // 旧版と同じ退避経路: 名簿だけの異常で独立した承認待ちまで塞がない。拒否/偽装/timeoutでは試さない。
+          if(reason!=='service'||recoveryUsed)return;
+          recoveryUsed=true;
+          let proof;try{proof=global.liff.getIDToken();}catch(_e){}
+          const workplace=global.TlhCurrentWorkplace;
+          if(!proof)return;
+          recoveryContext=()=>global.liff.getIDToken()===proof&&global.TlhCurrentWorkplace===workplace&&(!workplace||workplace.locationMatches());
+          recovering=true;legacyGate.start();
+        }});
       list=global.TlhPendingApprovals.init({liff:global.liff,gasUrl:config.gasUrl,onSelect:(code,group,name)=>overview.selectEmployee(code,name)&&editor.selectRequest(code,group),onCount:overview.setCount,canBatch:()=>editor.canBatch(),onBatchApplied:()=>overview.invalidateCount()});
-      const gate=global.TlhAdminAccess.init({liff:global.liff,gasUrl:config.gasUrl,frame:document.getElementById('admin-access-frame'),status:document.getElementById('admin-access-status'),
-        onState:allowed=>{adminAllowed=allowed;editor.setAdminAllowed(allowed);document.getElementById('change-direct-option').disabled=!allowed;document.getElementById('change-review-option').disabled=!allowed;list.setAllowed(allowed);overview.setAllowed(allowed);if(allowed){autoReads.once('overview',()=>adminAllowed);autoReads.once('pending',()=>adminAllowed);}}});
-      if(login.hidden)gate.start();
+      const legacyGate=global.TlhAdminAccess.init({liff:global.liff,gasUrl:config.gasUrl,frame:document.getElementById('admin-access-frame'),status:null,
+        onState:(allowed,reason)=>{
+          if(!recovering||reason==='checking')return;
+          recovering=false;let matches=false;try{matches=recoveryContext?.()===true;}catch(_e){}
+          recoveryContext=null;
+          if(allowed&&matches){overview.setAllowed(true);showAdmin(true);}
+        }});
+      if(login.hidden)overview.start();
     }catch(_e){status.textContent='LINEログインを準備できません。';} finally { status.setAttribute?.('aria-busy','false'); }
   }
   global.TlhDayChange=Object.freeze({init,utc,verify,parseSummary,config});if(document.currentScript&&document.currentScript.dataset.bootstrap==='true')bootstrap();

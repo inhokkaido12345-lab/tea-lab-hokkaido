@@ -477,7 +477,7 @@
   <script src="/workforce/schedule-workspace.js?v=20261110-lazy-init1"></script>
   <script src="/workforce/layout.js?v=20261110-management1"></script>
   <script src="/workforce/admin-access.js?v=20261108-batch1"></script>
-  <script src="/workforce/status-guidance.js?v=20261111-status2"></script>
+  <script src="/workforce/status-guidance.js?v=20261208-punch-read1"></script>
 <script>
     /**
      * TLH Work Time / ホーム起動と閉じた接続診断の組立。
@@ -538,13 +538,17 @@
       if(name==='manager'&&homeAdminAllowed&&homeManagerCategory==='employees'){const permitted=()=>visible()&&homeAdminAllowed&&homeManagerCategory==='employees';autoReads.once('enrollment',permitted);}
     }
     // 管理への直行は権限READだけを先に行う。非表示の打刻/今日の原簿を待たない。
-    // GAS認可・署名・自動読取queueは変更しない。通常起動/従業員表示は従来の同時READ。
-    // 削除影響: 管理deep linkが再び不要な2機能の読取を待つ。検証: admin-entry-startup.test.mjs。
+    // 従業員の打刻画面では署名済みの打刻可否だけを先に取得し、権限や当日明細を待たない。
+    // GAS認可・署名・保存経路は変えない。検証: admin-entry-startup.test.mjs。
     function startHomeReads(){
       const managerEntry=['#manager','#manager-schedule'].includes(window.location.hash);
-      homeReady=true;autoReads.together(managerEntry?['access']:['access','punch','today'],()=>homeReady);
-      // 管理者gate完了まで初期employee paneを読まない。拒否時はonStateで通常画面へ戻す。
-      if(!managerEntry)loadVisiblePane(homePane);
+      homeReady=true;
+      if(managerEntry){autoReads.together(['access'],()=>homeReady);return;}
+      if(homePane==='employee'){
+        autoReads.together(['punch'],()=>homeReady);
+        autoReads.together(['access','today'],()=>homeReady);
+      }else autoReads.together(['access','punch','today'],()=>homeReady);
+      loadVisiblePane(homePane);
     }
     const layoutNavigation = TlhWorkforceLayout.init({onActivate:loadVisiblePane});
     // 初期表示は管理不可。署名付きの読取成功だけでナビを有効化し、保存処理は従来どおり毎回認可。
@@ -583,7 +587,9 @@
       onTiming:sample=>{if(['read','write'].includes(sample.phase)&&['response','timeout','send_error','cancelled'].includes(sample.outcome)&&Number.isFinite(sample.elapsedMs))console.info(JSON.stringify({type:'TLH_UI_TIMING_V1',phase:sample.phase,outcome:sample.outcome,elapsedMs:Math.max(0,Math.round(sample.elapsedMs))}));},
       onRecorded:()=>{
       setHomeAttendanceBlocked(false);
-      autoReads.together(['punch','today'],()=>homeReady&&homePane==='employee',true);
+      const showPunch=()=>homeReady&&homePane==='employee'&&!punchWriteUnsettled;
+      autoReads.together(['punch'],showPunch,true);
+      autoReads.together(['today'],showPunch,true);
       autoReads.together(['daily','monthly'],()=>homeReady&&homePane==='records',true);
     }});
     const homeDaily=TlhDailySummary.init({ gasUrl: GAS_URL, liff: window.liff,readTransport:homeReads });
