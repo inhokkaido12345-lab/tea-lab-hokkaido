@@ -42,7 +42,7 @@
     --color-bg は基底面、--color-text は本文、--color-brand は主要アクセント、--color-point は小さな識別色です。
     --color-lineや--color-brand-softは、同じ正式色を境界線や淡い面として使いやすいよう透明度込みで定義しています。
     bgとsurfaceは公式の生成り色で揃える。
-    --color-steel-lightは現在var()の参照がないパレット記録です。変更してもlineのRGB値は自動連動しません。
+    --color-steel-lightはパレットの記録です。変更してもlineのRGB値は自動連動しません。
   */
   --color-bg: #F3EFE7;
   --color-surface: var(--color-bg);
@@ -54,6 +54,8 @@
   --color-steel: #495C63;
   --color-steel-light: #7C908E;
   --color-brand-soft: rgb(47 84 82 / 0.12);
+  /* [M10] 青灰色の不透明度で章の背景を調整。0にすると下の生成りがそのまま見える。 */
+  --color-wash: rgb(124 144 142 / .105);
 
   /* 日英・数字の共通書体。読み込み中や未収録の文字には右側の候補を使う。 */
   --font-sans: "IBM Plex Sans JP", "Yu Gothic", "Hiragino Kaku Gothic ProN", Meiryo, system-ui, sans-serif;
@@ -165,29 +167,39 @@ a:focus-visible {
   transform: translateY(0);
 }
 
-/* [M01] Flexbox は1方向に並べ、足りなくなったら wrap で折り返す。
-   :last-child は末尾を選ぶので、Contact の後にリンクを増やすと強調も移る。
-   常に Contact を強調するなら .site-nav a[href="#contact"] に書き換える。 */
-.site-header { border-bottom: 1px solid var(--color-line); }
+/* [M01] ナビは横方向に並べる。狭幅ではロゴの下に移して、リンクを隠さずに残す。
+   章番号はリンクの一部なので、数字の上もクリックできる。 */
 .site-header__inner, .site-nav, .footer-nav, .site-footer__inner {
   display: flex;
   align-items: center;
-  gap: clamp(1rem, 2.5vw, 2rem);
+  gap: clamp(1rem, 3vw, 3rem);
 }
-.site-header__inner { justify-content: space-between; min-height: 86px; }
+.site-header__inner {
+  justify-content: space-between;
+  min-height: 92px;
+  border-bottom: 3px double var(--color-brand);
+}
 .brand__logo { display: block; width: min(48vw, 15rem); height: auto; }
 .site-nav, .footer-nav { flex-wrap: wrap; }
 .site-nav a, .footer-nav a, .footer-home {
   display: inline-flex;
   align-items: center;
+  gap: .6rem;
   min-height: 44px;
   text-decoration: none;
   font-weight: 600;
 }
-.site-nav { color: var(--color-steel); }
-.site-nav a:last-child { color: var(--color-brand); }
+.site-nav { font-size: .975rem; letter-spacing: .02em; }
 .site-nav a:hover, .site-footer a:hover { text-decoration: underline; }
-h1,h2,h3,p { margin: 0; }
+.chapter {
+  color: var(--color-point);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .06em;
+  font-variant-numeric: tabular-nums;
+}
+.site-nav .chapter { font-size: .7rem; transform: translateY(-.25em); }
+h1,h2,h3,p,figure { margin: 0; }
 h1,h2,h3 { font-weight: 600; }
 .visually-hidden {
   position: absolute;
@@ -197,103 +209,127 @@ h1,h2,h3 { font-weight: 600; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* [M03] Grid は親に列を定義し、直下の子を順に配置する。左右同幅なら 1.08fr を 1fr に。
-   fr は gap を除いた残り幅の取り分。minmax(0, …) で内容の幅より小さく縮む余地を作る。
-   clamp(下限, 可変値, 上限) は余白の伸縮を制限する。方眼の間隔は background-size、
-   ロゴ自体は .hero-brand__logo の width。どちらも外側の列幅には触れずに変えられる。 */
-.hero { padding-block: clamp(4.5rem, 8vw, 7.5rem); }
+
+/* [M03] 二段組。fr は gap を引いた残り幅の取り分。左を広げると本文は狭くなる。
+   文章の長さは編集のたびに変わるため高さを固定せず、両方の上端を揃える。
+   ヘッダー下の二重罫は double で描く。2本の線と間の空白に最低3pxを確保する。 */
+.hero { padding-block: clamp(3rem, 6.8vw, 6.5rem); }
 .hero__layout {
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(2rem, 6vw, 6rem);
-}
-.hero__art {
-  display: grid;
-  place-items: center;
-  position: relative;
-  aspect-ratio: 6 / 5;
-  background:
-    linear-gradient(90deg, rgb(47 84 82 / .055) 1px, transparent 1px),
-    linear-gradient(180deg, rgb(47 84 82 / .055) 1px, transparent 1px);
-  background-size: 44px 44px;
-  background-position: center;
-  border-block: 1px solid var(--color-line);
-}
-.hero__art::before, .hero__art::after {
-  content: "";
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border: solid var(--color-brand);
-}
-.hero__art::before { top: -1px; left: 0; border-width: 2px 0 0 2px; }
-.hero__art::after { bottom: -1px; right: 0; border-width: 0 2px 2px 0; }
-.hero-brand__logo { display: block; width: 87%; height: auto; }
-.hero__content { line-height: 2; }
-.hero__content p + p { margin-top: 1rem; }
-.hero__lead, .section h2, .profile__introduction h3 {
-  font-weight: 600;
-  line-height: 1.5;
-}
-.hero__lead { font-size: clamp(1.55rem, 2.6vw, 2.25rem); margin-bottom: 1.6rem; }
-.section-kicker {
-  color: var(--color-brand);
-  font: 600 .875rem/1.5 var(--font-sans);
-  text-transform: uppercase;
-}
-.section-kicker::before {
-  content: "";
-  display: inline-block;
-  width: 1.25rem;
-  height: 2px;
-  margin-right: .75rem;
-  background: var(--color-point);
-  vertical-align: middle;
-}
-/* 和文見出しと写真・本文は同じ左端基準で揃える。 */
-.section { padding-block: clamp(3.5rem, 6vw, 6.5rem); border-top: 1px solid var(--color-line); }
-.section h2 { margin-top: .5rem; font-size: clamp(1.65rem, 2.6vw, 2.1rem); }
-.portfolio-heading { margin-bottom: var(--space-lg); }
-.section__grid {
-  display: grid;
-  grid-template-columns: minmax(190px, 26%) minmax(0, 1fr);
+  grid-template-columns: minmax(0,1.04fr) minmax(0,1fr);
+  align-items: start;
   gap: clamp(2rem, 5vw, 5rem);
 }
+.hero__lead {
+  margin-top: 1.45rem;
+  font-weight: 600;
+  line-height: 1.6;
+  font-size: clamp(1.5rem, 3.02vw, 2.5rem);
+  letter-spacing: .035em;
+  line-break: strict;
+}
+/* [M09] line-height は行と行、隣接する p 同士の margin は段落と段落の間隔。
+   右列を区切る罫線は本文の長さに追従する。1列に戻る画面では線と字下げを同時に外す。 */
+.hero__content {
+  line-height: 2;
+  padding-inline-start: clamp(1.5rem, 3vw, 3rem);
+  border-inline-start: 1px solid var(--color-line);
+}
+.hero__content > p + p { margin-top: .875rem; }
+.jump-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-top: 1.6rem;
+  min-height: 44px;
+  color: var(--color-brand);
+  text-decoration: none;
+  font-size: .9rem;
+  font-weight: 600;
+  border-bottom: 1px solid;
+}
+.jump-link span { font-size: 1.25rem; }
+.jump-link:hover { color: var(--color-point); }
+
+/* [M10] 章と章の境界は2px、同じ章に属する項目どうしは細い1pxで区切る。
+   見出しのある左列は下の案内にも再利用する。項目を増やしても基準線はずれない。 */
+.section-kicker {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  color: var(--color-brand);
+  font: 600 .8125rem/1.5 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: .125em;
+}
+.section-kicker .chapter { display: inline-flex; align-items: center; gap: .8rem; }
+.section-kicker .chapter::after, .hero .section-kicker::before {
+  content: "";
+  width: 2.25rem;
+  height: 1px;
+  background: var(--color-point);
+}
+.hero .section-kicker::before { height: 2px; }
+.section { padding-block: clamp(3.5rem, 5.5vw, 6rem); border-top: 1px solid var(--color-line); }
+#activities, #profile, #contact { background: var(--color-wash); }
+#activities, #works, #profile, #contact { border-top: 2px solid var(--color-brand); }
+.section h2 {
+  margin-top: .625rem;
+  font-size: clamp(1.55rem, 2.3vw, 2rem);
+  letter-spacing: .02em;
+  line-height: 1.55;
+}
+.portfolio-heading { margin-bottom: var(--space-lg); }
+.section__grid, .activities-layout {
+  display: grid;
+  grid-template-columns: minmax(190px, 24%) minmax(0, 1fr);
+  gap: clamp(2rem, 4vw, 4rem);
+}
 .section__body { max-width: 780px; }
+#information, #updates { padding-block: clamp(2rem, 4vw, 4rem); }
+#information h2, #updates h2 { font-size: 1.35rem; }
+
 /* [M04] 一覧でカウンターを0に戻し、各カードで1増やし、::before で表示する。
-   1列目の 3rem は番号用。文字と写真は2列目。項目を入れ替えると番号も振り直される。
-   後から参照したい商品番号など、並び順に依存しないデータはHTML本文に持たせる。 */
+   番号と英語名が上段、和文名と説明がその下。文の長さで各段の高さは伸びる。
+   順序が変わっても維持したい商品番号などは HTML 本文に書く。 */
 .activity-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 clamp(2rem, 5vw, 5rem);
+  gap: 0 clamp(1.75rem, 3.2vw, 3.25rem);
   counter-reset: activity;
 }
 .activity-card {
   display: grid;
-  grid-template-columns: 3rem minmax(0,1fr);
+  align-content: start;
+  position: relative;
   border-top: 1px solid var(--color-line);
-  padding-block: 1.75rem 2rem;
+  padding-block: 1.5rem 1.8rem;
   counter-increment: activity;
 }
 .activity-card::before {
+  position: absolute;
+  top: 1.5rem;
   content: "A-" counter(activity, decimal-leading-zero);
-  font-size: .875rem;
+  font-size: .8125rem;
+  line-height: 1.6;
   font-weight: 600;
   color: var(--color-point);
+  font-variant-numeric: tabular-nums;
 }
-.activity-card h3 { font-size: 1.25rem; line-height: 1.5; font-weight: 600; }
+.activity-card h3 { font-size: 1.275rem; line-height: 1.5; }
 .activity-card h3 span {
   display: block;
-  font-size: .875rem;
+  padding-left: 3.2rem;
+  font-size: .8125rem;
   font-weight: 400;
+  letter-spacing: .025em;
   color: var(--color-steel);
-  line-height: 1.85;
-  margin-bottom: .25rem;
+  line-height: 1.6;
+  margin-bottom: .625rem;
 }
-.activity-card p { margin-top: .625rem; color: var(--color-muted); }
-.activity-card__media { grid-column: 2; margin-top: 1rem; }
+.activity-card p { margin-top: .625rem; font-size: .96rem; color: var(--color-muted); }
+.activity-card__media { margin-top: 1rem; }
 /* :has は子孫要素の有無、:not は条件の反転。画像タグがあってパスだけ間違うと枠は開く。 */
 .activity-card__media:not(:has(img)) { display: none; }
 .activity-card__media img { display: block; width: 100%; height: auto; }
@@ -311,16 +347,34 @@ h1,h2,h3 { font-weight: 600; }
   padding: 0;
   list-style: none;
 }
-/* 共通の枠。下の .profile__photo が同じ詳細度で比率だけ上書きする。 */
-.work-card, .profile__photo {
+/* 9枠すべてが空のうちは背の低い索引にする。実物を入れると空欄用のセレクターが外れる。
+   画像の下に説明を置けるよう、4対3の比率は li 全体ではなく画像だけに指定する。 */
+.works-grid { counter-reset: slot; }
+.work-card { counter-increment: slot; min-width: 0; }
+.work-card[aria-hidden="true"], .profile__photo {
   background: var(--color-brand-soft);
   border: 1px solid var(--color-line);
-  aspect-ratio: 4 / 3;
   overflow: hidden;
 }
-.work-card a { display: block; height: 100%; }
+.work-card[aria-hidden="true"] {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-inline: 1rem;
+  min-height: clamp(4rem, 6vw, 6rem);
+  color: var(--color-muted);
+  background: var(--color-wash);
+  font: 400 .8125rem var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.work-card[aria-hidden="true"]::before { content: "W-" counter(slot, decimal-leading-zero); }
+.work-card[aria-hidden="true"]::after { content: ""; flex: 1; border-top: 1px dotted var(--color-line); }
+.work-card a { display: block; }
 .work-card:focus-within { outline: 3px solid var(--color-brand); outline-offset: 4px; }
-.work-card img, .profile__photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.work-card img, .profile__photo img { display: block; width: 100%; object-fit: cover; }
+.work-card img { aspect-ratio: 4 / 3; }
+.work-card figcaption { margin-top: .625rem; font-size: .9rem; color: var(--color-muted); }
+.profile__photo img { height: 100%; }
 /* [M06] 左列は親の幅の36%まで、最大320px。右列は写真と gap を引いた残り全部。
    写真を大きくする実験では 320px を 400px に。親幅が狭いと36%側が先に効く。
    align-items は各マス内の縦位置。center を start にすると見出しと写真の上端が揃う。
@@ -444,9 +498,12 @@ h1,h2,h3 { font-weight: 600; }
   .site-nav { width: 100%; justify-content: space-between; gap: 0 .65rem; font-size: .875rem; }
   .hero { padding-block: 2.5rem 3.5rem; }
   .hero__layout, .section__grid, .activity-list { grid-template-columns: minmax(0, 1fr); }
-  .hero__art { aspect-ratio: 2 / 1; }
-  .hero-brand__logo { width: min(76%, 26rem); }
-  .hero__lead { font-size: clamp(1.25rem,5.8vw,1.8rem); }
+  .activities-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .hero__layout { gap: 1.65rem; }
+  .hero__lead { margin-top: .9rem; font-size: clamp(1.28rem, 6.7vw, 2.375rem); }
+  .hero__content { max-width: 40rem; padding-inline-start: 0; border-inline-start: 0; }
+  .section-kicker { font-size: .75rem; }
+  .site-nav a { gap: .375rem; }
   .portfolio-heading { margin-bottom: 2rem; }
   .works-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   /* [M06-mobile] 1列に戻す。写真は最大320px、画面がそれより狭いときは親の幅まで縮む。 */
@@ -455,6 +512,11 @@ h1,h2,h3 { font-weight: 600; }
   .site-footer__inner { align-items: flex-start; flex-direction: column; gap: 1rem; }
 }
 @media (max-width: 460px) {
+  /* 小さな画面では章番号を各見出しに残し、ナビの番号だけを隠して1行を保つ。 */
+  .site-nav .chapter { display: none; }
+  .jump-link { margin-top: 1rem; }
+  .hero__content { font-size: .95rem; }
+  .work-card[aria-hidden="true"] { min-height: 3.25rem; }
   .works-grid, .contact-list > div, .update-entry { grid-template-columns: minmax(0,1fr); }
   .contact-list > div, .update-entry { gap: var(--space-xs); }
 }

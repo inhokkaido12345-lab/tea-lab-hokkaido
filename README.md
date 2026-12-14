@@ -30,12 +30,14 @@
 | --- | --- | --- |
 | `[M01]` | ナビの表示名と移動先 | 同じ行き先へのリンクは複数置ける。行き先の id はページ内で一意 |
 | `[M02]` | 書体と色 | 定義を変えると参照先に波及する。対象を絞れば一部だけ変えられる |
-| `[M03]` | ロゴと説明の幅 | 子の大きさと親が割り当てる列の幅は別々に調整できる |
+| `[M03]` | 見出しと説明の幅 | 子の大きさと親が割り当てる列の幅は別々に調整できる |
 | `[M04]` | 活動項目を増やす | 1件分を単位として複製する。表示順の番号と固定の識別子を区別する |
 | `[M05]` | 実績の数と列数 | 何件あるかは HTML、何列に流すかは CSS で決める |
 | `[M06]` | 写真と紹介文 | 一緒に動く要素を1つの親にまとめる。狭い画面用は CSS の `[M06-mobile]` |
 | `[M07]` | 活動記録の日付と本文 | 人が読む表記と機械が読む値を揃える。HTML 順がそのまま掲載順 |
 | `[M08]` | 単体版への変換 | HTML の読み込み指定と `scripts/export-homepage.mjs` 内の置換条件を一緒に点検する |
+| `[M09]` | 段落・行間・縦罫 | 文のまとまりと段組の境界をそれぞれ別の規則で調整する |
+| `[M10]` | 章番号・罫線・背景 | 番号を目次と節の対応に使い、情報の階層に合わせて線の太さを変える |
 
 ### 写真と文章の並べ方をゼロから作る
 
@@ -105,17 +107,17 @@
 - `README.md`: サイト構造、公開方法、DNS設定、設計思想、魔改造MAPをまとめた説明です。
 - `assets/brand/logo-mark.svg`: faviconや小さな識別表示に使う正式シンボルです。
 - `assets/brand/logo-horizontal.svg`: Headerで使う正式横ロゴです。
-- `assets/brand/logo-vertical.svg`: Heroで使う正式縦ロゴです。
+- `assets/brand/logo-vertical.svg`: 縦組み用の正式ロゴです。現在のトップページでは予備です。
 - `assets/brand/README.md`: ブランドアセット管理の使い方です。
 
 ## 2. サイト構造
 
 現在は1ページ構成のブランド公式サイトです。
 
-- Hero: 方眼の上の正式縦ロゴと2行のコピー
+- Hero: 2行のコピーと活動概要を並べた二段組
 - About: 活動概要
 - Activities: 主な活動領域6項目。写真がない項目は文字のみ
-- Works：実績写真のグリッド。未掲載の9枠は空欄
+- Works：実績写真のグリッド。未掲載の9枠には位置を示す仮番号だけを表示
 - Profile は写真を左、見出しと自己紹介を右に配置。現在は準備中
 - Information: 2026年8月以降、The TEAとは独立した活動であることの明示
 - Updates: 公式サイト自身が管理する静的な活動記録。現在は掲載準備中のplaceholderを表示
@@ -342,13 +344,13 @@ CSS Logical Propertiesは物理的な上下左右ではなく、文章の流れ�
 | 正式名称と入力 | どう決まるか | このサイトでの意図・注意 |
 | --- | --- | --- |
 | CSS math function `min(48vw, 15rem)` | viewportが1000pxなら`min(480px, 240px)`から240pxを採用 | Headerロゴの巨大化を防ぎnavの場所を残します。820px以下では式自体が上書きされます。 |
-| CSS math function `clamp(4.5rem, 8vw, 7.5rem)` | 同じ幅なら`clamp(72px, 80px, 120px)`から80px。理想値を最小・最大で制限 | Fluid Design / Fluid Spacing。Hero上余白に使用し、現在の文字サイズはMedia Queryで段階変更します。 |
+| CSS math function `clamp(3rem, 6.8vw, 6.5rem)` | 同じ幅なら `clamp(48px, 68px, 104px)` で68px | 冒頭の上下の余白。820px以下では別指定 |
 | Grid sizing function `minmax(0, 1fr)` | 0まで縮められ、残り幅を比率で分ける | Heroの右列や実績欄が内容によって広がるのを防ぐ。 |
 | Grid notation `repeat(2, minmax(0, 1fr))` | 同じ列定義を2回繰り返す | タブレット幅の実績グリッドに使用します。 |
 
 `fr`はfraction、Gridの余剰空間を分配する比率です。`1fr 1fr`は基本的に等分、`1fr 2fr`なら1:2です。まず固定列や`gap`などを考慮するため、`1fr`は画面幅の一定割合という意味ではありません。
 
-Heroの`minmax(0, 1fr) minmax(250px, 330px)`は、右に範囲付きの列を確保して左が残りを受け持ちます。例えばviewportが1000pxのとき、containerは960px、gapは60px、右列が330pxなら左列は570pxです。ロゴの上限が600pxでも、親の左列が570pxなので実際にはそちらに収まります。[MDN: minmax()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/minmax)
+冒頭の `.hero__layout` は左が `1.04fr`、右が `1fr`。例えば表示幅1000px、親幅960px、間隔50pxなら残りは910px。左に約464px、右に約446pxを割り当てる。右列の内側に縦罫と余白を取るため、文章に使える幅は右列の幅より狭くなる。
 
 ### Automatic Minimum Size
 
@@ -400,7 +402,7 @@ Root-relative URLは深さに依存しませんが、独自ドメインを使わ
 | --- | --- |
 | `assets/brand/logo-mark.svg` | Symbol / favicon / very small identity。ブラウザタブや小さな識別表示に使います。 |
 | `assets/brand/logo-horizontal.svg` | Header / 横長スペース。ページ上部のCompact Brandに使います。 |
-| `assets/brand/logo-vertical.svg` | Hero / 主ブランド表示。First Viewで視覚上の社名として使います。 |
+| `assets/brand/logo-vertical.svg` | 縦組みが必要な場合の予備。現在は読み込まない。 |
 
 SVGを使う理由:
 
@@ -411,11 +413,11 @@ SVGを使う理由:
 
 Asset Variantの考え方:
 
-同じブランドでも、使う場所によって適した形が違います。Headerには横長ロゴ、Heroには縦ロゴ、faviconにはマーク単体を使います。`logo.svg` のような曖昧な重複ファイルは作らず、用途がファイル名から分かる命名にしています。
+同じブランドでも、使う場所によって適した形が違います。Headerには横長ロゴ、faviconにはマーク単体を使います。`logo.svg` のような曖昧な重複ファイルは作らず、用途がファイル名から分かる命名にしています。
 
 Responsive SVG / Intrinsic Size:
 
-`style.css`では`inline-size`で表示幅を決め、`block-size: auto`で高さを自動にしています。SVG内部の座標系である`viewBox`と、CSSで与える画面上のサイズは別物です。現在のSVGは`width="100%" height="100%"`を持ち、固定pxのIntrinsic Sizeに頼らず、`viewBox`から得られるIntrinsic Aspect Ratioを利用しています。
+`style.css`では`width`で表示幅を決め、`height: auto`で高さを自動にしています。SVG内部の座標系である`viewBox`と、CSSで与える画面上のサイズは別物です。現在のSVGは`width="100%" height="100%"`を持ち、固定pxのIntrinsic Sizeに頼らず、`viewBox`から得られるIntrinsic Aspect Ratioを利用しています。
 
 `viewBox` / SVG viewport / vector graphics / pathの対応と実測値は [ブランドアセットのSVG解説](assets/brand/README.md#svgの内部座標と表示サイズ) にまとめています。Asset Managementとして原本を`assets/brand/`に分け、将来の写真は`assets/images/`、共有画像は`assets/og/`、実績画像は`assets/works/`などへ分離できます。これらの将来用ディレクトリはまだ作成していません。
 
@@ -432,8 +434,7 @@ Responsive SVG / Intrinsic Size:
 
 1. 同じファイル名で `assets/brand/` 内のSVGを差し替えます。
 2. Headerのロゴサイズは `style.css` の `.brand__logo` を調整します。
-3. Heroのロゴサイズは `style.css` の `.hero-brand__logo` を調整します。
-4. faviconを別データにする場合は、`index.html` の `<link rel="icon">` の `href` を変更します。
+3. faviconを別データにする場合は、`index.html` の `<link rel="icon">` の `href` を変更します。
 
 注意:
 
@@ -462,7 +463,7 @@ v1.1では正式ブランドパレットへ移行しています。CSSでは主�
 
 ## 公式サイトの書体と配色
 
-[Sharpening Sapporo](https://sharpening-sapporo.com/) から参考にしたのは、活動領域と実績を分け、実績写真と人物紹介から問い合わせに進める情報構成。書体と色はTLHの既存サイトを基準にする。背景・面・ボタンなどに白や別のグレーを直書きせず、上表の6色を使う。方眼や写真枠の薄い色は、指定色を半透明にして生成りの上に重ねている。
+[Sharpening Sapporo](https://sharpening-sapporo.com/) から参考にしたのは、活動領域と実績を分け、実績写真と人物紹介から問い合わせに進める情報構成。書体と色はTLHの既存サイトを基準にする。背景・面・ボタンなどに白や別のグレーを直書きせず、上表の6色を使う。章の背景や写真枠の薄い色は、指定色を半透明にして生成りの上に重ねている。
 
 | 対象 | 書体 | 変更箇所 |
 | --- | --- | --- |
@@ -478,16 +479,25 @@ CSSの `font-family` は左から候補を探す。最初の書体が端末に�
 
 ## Hero構造
 
-PCは左に正式ロゴ、右にコピーと活動概要。820px以下ではロゴ、コピー、活動概要の順に読む。スマホもヘッダーに4つのリンクを常時表示する。リンク先の変更はヘッダーとフッターの両方を検索して行う。
+生成りの地に見出しと概要を並べ、ヘッダー下の二重罫と段間の縦罫で読む順序を示す。トップで使う画像は正式ロゴとタブ用のマークだけ。本文は文字だけで成立する。書体の再配布に必要な OFL.txt は残す。
 
-| 変更するもの | 検索する場所 | 変更の効果 |
+| 変えたいもの | 検索する場所 | どう変わるか |
 | --- | --- | --- |
-| 冒頭の2行 | `.hero__lead` | `<br>` の位置で改行する。文章が長い場合は途中でも折り返す |
-| 正式ロゴ | `.hero-brand__logo` | 枠に対する表示幅を変更する。SVG内の図形はそのまま |
-| 方眼 | `.hero__art` | `background-size` の44pxを小さくすると方眼が細かくなる |
-| 左右の比率 | `.hero__layout` | `1.08fr` と `1fr` が余白を引いた残り幅を分ける |
+| 冒頭の2行 | `.hero__lead` | `<br>` の位置で改行。長い文章はさらに折り返す |
+| 左右の幅 | `.hero__layout` | 左の `1.04fr` を `1fr` に変えると両列が同じ幅になる |
+| 上の二重罫 | `.site-header__inner` | `3px double` を `1px solid` に変えると細い1本線になる |
+| 右の段落 | `.hero__content` | 末尾のリンクの前に `<p>追加する文章</p>` を挿入する |
+| 段間の縦罫 | `border-inline-start` | `.hero__content` の指定を変える。820px以下では1列になり、縦罫も消える |
 
-`h1.visually-hidden` は読み上げ用のサイト名。画像を変更しても残す。写真を入れる場合は `.hero__art` 内の画像だけを交換し、写真に `width: 100%` と `height: auto` を指定する。
+### 行間と段落の実験
+
+`[M09]` を検索。`line-height: 2` を `1.6` に変えると、段落の中が詰まる。元に戻し、今度は `.hero__content > p + p` の `margin-top` を `.875rem` から `2rem` に変えると、段落の間だけが広がる。`>` は親の直下、`+` はすぐ次の兄弟要素を選ぶ。最初の段落や末尾のリンクにはこの規則がかからない。商品説明と注意書きを別段落にする場面でも同じ仕組みを使える。
+
+### 章と項目の違いを作る
+
+`[M10]` を検索。ヘッダーの01〜04は本文の同じ番号を探す手掛かり。案内や活動記録を挟んでも章番号は動かない。章を入れ替えるならヘッダーと本文の `.chapter` を同時に直す。A-01 と W-01 は表示順から決まる。顧客に伝える管理番号には使わない。
+
+試しに `style.css` の `--color-wash` の不透明度を `.105` から `0` にして再読み込みする。章の背景が生成りに戻っても、太い境界線から章の切れ目を追える。次に色を戻し、`border-top: 2px solid var(--color-brand)` の太さだけ1pxに変える。一度に一つずつ試すと、色面と罫線のどちらが読みやすさに影響するかを比べられる。
 
 ## Activities拡張
 
@@ -501,7 +511,7 @@ PCは2列、820px以下は1列。各活動の `<div class="activity-card__media"
 
 ## 実績とプロフィールを公開用に差し替える
 
-1. `index.html` の `id="works"` を検索する。9個の空欄はレイアウト確認用。掲載する分だけ残し、下の例のように `li` ごと入れ替える。空欄用の `aria-hidden="true"` を残すと支援技術から画像やリンクが見えなくなる。
+1. `index.html` の `id="works"` を検索する。W-01〜09はレイアウト確認用の空欄。掲載する分だけ残し、下の例のように `li` ごと入れ替える。空欄用の `aria-hidden="true"` を残すと支援技術から画像やリンクが見えなくなる。
 2. 実績が入ったら `p.works-status` を削除する。詳細ページがない場合は `img` だけを入れ、ページを作成したらその画像を `<a href="works/tea.html">…</a>` で囲む。画像だけのリンクでは `alt` がリンク名になる。
 3. `assets` フォルダの中に `profile` フォルダを作り、公開用の写真を入れる。写真の位置情報を確認する。例のファイル名は実際の拡張子と大文字・小文字を含めて合わせる。
 4. `[M06]` 直後の空の `<div class="profile__photo"></div>` を下の写真枠の例で置き換える。次に、見出しの下の `<p>準備中</p>` だけを氏名と自己紹介の例に差し替える。`id="profile-title"` は見出しと節を結び付けているので残す。
@@ -510,7 +520,10 @@ PCは2列、820px以下は1列。各活動の `<div class="activity-card__media"
 
 ```html
 <li class="work-card">
-  <img src="assets/works/tea.webp" alt="ここに実績名を記入" loading="lazy">
+  <figure>
+    <img src="assets/works/tea.webp" alt="写真に写っている内容を記入" loading="lazy">
+    <figcaption>ここに実績名と制作年を記入</figcaption>
+  </figure>
 </li>
 ```
 
@@ -537,7 +550,7 @@ PCは2列、820px以下は1列。各活動の `<div class="activity-card__media"
 | 461〜820px | 2 | 写真の下に紹介 |
 | 460px以下 | 1 | 写真の下に紹介 |
 
-列数を変えるには `.works-grid` の `repeat` の最初の数を変更する。各列の幅を均等にする指定が `minmax(0, 1fr)`。枠は幅4対高さ3。縦横の間隔は `gap: 20px`、820px以下は14pxに指定する。画面幅の境界では両側の数値で確認する。
+列数を変えるには `.works-grid` の `repeat` の最初の数を変更する。各列の幅を均等にする指定が `minmax(0, 1fr)`。写真は幅4対高さ3。説明文が長くなっても写真を押し縮めないよう、縦横比は img にだけ指定する。空欄は小さな番号付きの枠で、`aria-hidden="true"` を外すと仮番号は消える。縦横の間隔は `gap: 20px`、820px以下は14pxに指定する。画面幅の境界では両側の数値で確認する。
 
 ## 手元で表示して1ファイルにまとめる
 
@@ -566,13 +579,13 @@ Node.js が未導入で `node` が認識されない場合でも、通常の編�
 
 | やりたいこと | 主に触る場所 | 関係する概念 |
 | --- | --- | --- |
-| ロゴを変更する | `assets/brand/` と `index.html` のHeader/Hero | SVG / Asset Management / Asset Variant |
+| ロゴを変更する | `assets/brand/` と `index.html` のHeader | SVG / Asset Management / Asset Variant |
 | Headerだけマーク単体にする | `index.html` の `.brand` と `.brand__logo` | Decorative Image / Accessible Name |
-| Heroだけ横ロゴにする | `index.html` の `.hero-brand__logo` の `src` | Asset Variant / Information Architecture |
+| 文章の間隔を変える | `style.css` の `[M09]` | 行の高さと段落の余白 |
 | monochromeロゴを追加する | `assets/brand/` と参照元の `src` | Asset Management / Design System |
 | dark background用ロゴを追加する | `assets/brand/` と背景を使うsection | Theme / Contrast / Asset Variant |
 | favicon専用簡略マークを追加する | `assets/brand/` または `assets/favicon/` と `head` | favicon / SVG / Browser Metadata |
-| ロゴサイズを変更する | `style.css` の `.brand__logo`, `.hero-brand__logo` | Intrinsic Size / max-inline-size / Responsive SVG |
+| ロゴサイズを変更する | `style.css` の `.brand__logo` | Intrinsic Size / max-inline-size / Responsive SVG |
 | ブランド色を変更する | `style.css` の `:root` | CSS Custom Properties / Design Token / Semantic Token |
 | Heroレイアウトを変更する | `style.css` の `.hero__layout` | CSS Grid / Responsive Design |
 | Heroに写真を入れる | `index.html` の `.hero` 周辺と `style.css` の `.hero__layout` | HTML `img` / Responsive Image / Layout |

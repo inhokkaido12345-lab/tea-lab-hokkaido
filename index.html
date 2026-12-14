@@ -98,36 +98,38 @@
   <!-- [M01] リンクと行き先。表示名だけなら Profile の文字だけ変えてよい。
        行き先の名前を変えるなら、上下の href="#profile" と section の id="profile" を揃える。
        aria-labelledby は見出しの別の id を参照する。節を複製したら両方の組を確認。 -->
+  <!-- [M10] 章番号はナビと該当見出しの2か所を同時に変更。リンクの働きは href が担う。
+       活動の連番と違い、章の間に案内を追加しても参照用の章番号は動かさない。 -->
   <header class="site-header">
     <div class="container site-header__inner">
       <a class="brand" href="#top" aria-label="ティーラボラトリー北海道 ホーム">
         <img class="brand__logo" src="assets/brand/logo-horizontal.svg" alt="">
       </a>
       <nav class="site-nav" aria-label="主要セクション" lang="en">
-        <a href="#activities">Activities</a>
-        <a href="#works">Works</a>
-        <a href="#profile">Profile</a>
-        <a href="#contact">Contact</a>
+        <a href="#activities"><span class="chapter" aria-hidden="true">01</span>Activities</a>
+        <a href="#works"><span class="chapter" aria-hidden="true">02</span>Works</a>
+        <a href="#profile"><span class="chapter" aria-hidden="true">03</span>Profile</a>
+        <a href="#contact"><span class="chapter" aria-hidden="true">04</span>Contact</a>
       </nav>
     </div>
   </header>
 
   <main id="main">
-    <!-- [M03] 左の図と右の文章は hero__layout の直下に一つずつ置く。
-         説明は hero__content の中に p を追加。外に置くと別のマスに入る。
-         サイト名は h1 で伝えているため、ロゴは alt を空にして重複を避ける。 -->
+    <!-- [M03] 冒頭は見出しと活動概要を二段組にする。列を作るのは直下の2つの div。
+         文章の段落を増やすときは hero__content の中へ。狭い画面では見出し、本文の順に読む。 -->
     <section class="hero" aria-labelledby="hero-title">
       <h1 id="hero-title" class="visually-hidden">ティーラボラトリー北海道</h1>
       <div class="container hero__layout">
-        <div class="hero__art">
-          <img class="hero-brand__logo" src="assets/brand/logo-vertical.svg" alt="">
-        </div>
-        <div class="hero__content" id="about">
+        <div class="hero__heading">
           <p class="section-kicker" lang="en">Independent Laboratory</p>
           <p class="hero__lead">北海道を基盤に、<br>食・技術・実装を横断する。</p>
-          <!-- About文章。導入の直下で活動の範囲と進め方を伝える。 -->
+        </div>
+        <!-- [M09] 段落の間隔は CSS にまとめる。文章を追記しても見出しとの間隔は変わらない。
+             同じページの節へ移動する操作には、その節の id を指定した a 要素を使う。 -->
+        <div class="hero__content" id="about">
           <p>ティーラボラトリー北海道は、食品・飲料の商品開発、機器開発、飲食店向けソフトウェア開発、地域資源の調査を行う独立した研究・制作活動です。</p>
           <p>食品科学、工学、デザイン、ソフトウェアの視点から、現場の問題を調べ、試作と検証を重ねます。</p>
+          <a class="jump-link" href="#activities">活動領域を見る<span aria-hidden="true">↓</span></a>
         </div>
       </div>
     </section>
@@ -136,16 +138,16 @@
          英語、日本語、説明を書き換える。番号は並び順で変わるので固定の識別には使わない。
          media の中に img を置くと写真欄が開く。画像なしでも項目全体は残る。 -->
     <section class="section" id="activities" aria-labelledby="activities-title">
-      <div class="container">
+      <div class="container activities-layout">
         <div class="portfolio-heading">
-          <p class="section-kicker" lang="en">Activities</p>
+          <p class="section-kicker" lang="en"><span class="chapter" aria-hidden="true">01</span>Activities</p>
           <h2 id="activities-title">主な活動領域</h2>
         </div>
         <div class="activity-list">
           <article class="activity-card">
             <div>
               <h3><span lang="en">Food &amp; Beverage R&amp;D</span>食品・飲料の研究</h3>
-              <p>茶、食品、飲料に関する調査、処方設計、試作、官能評価。</p>
+              <p>茶外茶をはじめとする飲料や食品の調査、処方設計、試作、官能評価。</p>
             </div>
             <div class="activity-card__media"></div>
           </article>
@@ -195,11 +197,12 @@
     <section class="section" id="works" aria-labelledby="works-title">
       <div class="container">
         <div class="portfolio-heading">
-          <p class="section-kicker" lang="en">Works</p>
+          <p class="section-kicker" lang="en"><span class="chapter" aria-hidden="true">02</span>Works</p>
           <h2 id="works-title">実績</h2>
         </div>
         <p class="works-status">準備中</p>
         <ul class="works-grid">
+          <!-- 空欄の小さな番号は配置確認用。写真を入れた後は figure 内の figcaption に名称を書く。 -->
           <li class="work-card" aria-hidden="true"></li>
           <li class="work-card" aria-hidden="true"></li>
           <li class="work-card" aria-hidden="true"></li>
@@ -222,7 +225,7 @@
         <div class="profile__photo"></div>
         <div class="profile__introduction">
           <div class="portfolio-heading">
-            <p class="section-kicker" lang="en">Profile</p>
+            <p class="section-kicker" lang="en"><span class="chapter" aria-hidden="true">03</span>Profile</p>
             <h2 id="profile-title">プロフィール</h2>
           </div>
           <!-- 下の1行を氏名と紹介文に差し替える。段落を足す場合もこの位置。 -->
@@ -239,7 +242,7 @@
     <section class="section" id="information" aria-labelledby="information-title">
       <div class="container section__grid">
         <div class="section__meta">
-          <p class="section-kicker">Information</p>
+          <p class="section-kicker" lang="en">Information</p>
           <h2 id="information-title">The TEAとの関係</h2>
         </div>
         <div class="section__body">
@@ -269,7 +272,7 @@
     <section class="section section--ruled" id="updates" aria-labelledby="updates-title">
       <div class="container section__grid">
         <div class="section__meta">
-          <p class="section-kicker">Updates</p>
+          <p class="section-kicker" lang="en">Updates</p>
           <h2 id="updates-title">活動記録</h2>
         </div>
         <div class="section__body">
@@ -309,7 +312,7 @@
     <section class="section section--contact" id="contact" aria-labelledby="contact-title">
       <div class="container section__grid">
         <div class="section__meta">
-          <p class="section-kicker">Contact</p>
+          <p class="section-kicker" lang="en"><span class="chapter" aria-hidden="true">04</span>Contact</p>
           <h2 id="contact-title">お問い合わせ</h2>
         </div>
         <div class="section__body">

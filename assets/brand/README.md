@@ -10,13 +10,13 @@
 | --- | --- |
 | `logo-mark.svg` | Symbol / favicon / very small identity。ブラウザタブや小さな識別表示に使います。 |
 | `logo-horizontal.svg` | Header / 横長スペース。ページ上部のCompact Brandに使います。 |
-| `logo-vertical.svg` | Hero / 主ブランド表示。First Viewの視覚的な社名に使います。 |
+| `logo-vertical.svg` | 縦組み用の予備。本文には画像を使用しない。 |
 
 ## Asset Variant
 
 Asset Variantとは、同じブランドのロゴを用途別に分けて管理する考え方です。
 
-このサイトでは、Headerは横長、Heroは縦組み、faviconはマーク単体と役割が違うため、`logo.svg` のような曖昧な重複ファイルは作らず、用途が分かるファイル名にしています。
+このサイトでは、Headerは横長、faviconはマーク単体と役割が違うため、`logo.svg` のような曖昧な重複ファイルは作らず、用途が分かるファイル名にしています。
 
 ## SVGの内部座標と表示サイズ
 
@@ -36,7 +36,7 @@ Asset Variantとは、同じブランドのロゴを用途別に分けて管理�
 | `logo-horizontal.svg` | `0 0 3618 750` | 3618:750 |
 | `logo-vertical.svg` | `0 0 2678 1199` | 2678:1199 |
 
-Responsive SVGでは、CSSで幅を決め、高さを`block-size: auto`にして固有比率から求めます。Heroのロゴは`inline-size: min(100%, 600px)`なので、親幅と600pxの小さい方を採用します。表示幅が600pxなら高さは`600 × 1199 / 2678 ≒ 268.6px`です。Headerや狭幅の上限はstyle.css内に別の指定があります。
+横長ロゴの表示幅は `.brand__logo` の `width` で調整し、`height: auto` で元の比率を保つ。通常の上限は15rem、820px以下では13rem。
 
 ```text
 SVG内部: pathをviewBoxの座標系で描く
@@ -65,7 +65,6 @@ CSS: inline-sizeで幅を決め、block-size:autoで高さを求める
 ## サイトでの参照場所
 
 - Header: `index.html` の `.brand__logo` が `logo-horizontal.svg` を参照します。
-- Hero: `index.html` の `.hero-brand__logo` が `logo-vertical.svg` を参照します。
 - favicon: `index.html` の `link rel="icon"` が `logo-mark.svg` を参照します。
 
 アクセシビリティ上、ロゴ画像は `alt="" aria-hidden="true"` とし、意味は親リンクの `aria-label` や `h1` が担当します。これにより「ティーラボラトリー北海道」を二重読み上げさせません。
@@ -77,8 +76,7 @@ CSS: inline-sizeで幅を決め、block-size:autoで高さを求める
 | やりたいこと | 編集箇所 | 壊しやすい点 |
 | --- | --- | --- |
 | Headerをマーク単体にする | index.htmlの`.brand__logo`のsrcとstyle.cssの同class | 横ロゴとマークは比率が違います。幅だけ同じにするとHeaderが高くなり得ます。 |
-| Heroを横ロゴにする | `.hero-brand__logo`のsrcとCSS | 透明余白・コピーとの間隔・右ラベルとの釣合いを確認。h1は残します。 |
-| ロゴサイズを変える | `.brand__logo` / `.hero-brand__logo`と820px / 460pxのMedia Query | 基本ルールだけ変えても、狭幅の同じ指定には上書きされます。 |
+| ロゴサイズを変える | `.brand__logo`と820pxのMedia Query | 基本ルールだけ変えても、狭幅の同じ指定には上書きされます。 |
 | monochrome / dark背景用を追加 | 正式variantをこのフォルダへ追加し、参照元のsrcを変更 | 現在のSVGのpathや色を書き換えて代用しないこと。背景とのコントラストも確認します。 |
 | favicon専用マークを追加 | 正式な小サイズ用variantとheadの`link rel="icon"` | まず参照先とdeployを確認し、その後favicon cacheを調べます。 |
 
