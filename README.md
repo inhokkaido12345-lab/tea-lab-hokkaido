@@ -8,15 +8,98 @@
 
 # ティーラボラトリー北海道 公式Webサイト
 
+[最初の改造実験](#最初の改造実験) ・ [表示と単体版の作り方](#手元で表示して1ファイルにまとめる) ・ [実績とプロフィールの編集](#実績とプロフィールを公開用に差し替える) ・ [魔改造MAP](#魔改造map)
+
 `tealabhokkaido.com` で公開するための、最小構成の静的サイトです。GitHub Pagesでそのまま配信できるよう、HTML、CSS、ドメイン設定用の `CNAME` を中心に構成しています。
 
-React、Vue、Next.js、npm、bundler、CSS framework、JavaScript framework、外部CMSは使用していません。公式サイトのルートページではJavaScriptを使用しておらず、HTML、CSS、SVGだけで主要機能が成立します。別サービスの`workforce/`はLINE認証・打刻・シフトのためJavaScriptを使用します。`script.js`もありません。
+公式トップはHTML、CSS、SVG、WOFF2で表示する静的ページです。勤怠や在庫と共用するのは書体ファイルです。業務アプリのJavaScriptやログイン処理は読み込みません。
 
 このREADMEはサイトの設計図と改造時の診断書です。コードにはその場所の設計理由を、ここには概念のつながり・公開までの流れ・故障の調べ方をまとめます。ロゴ原本の扱いは [ブランドアセットの説明](assets/brand/README.md) を参照してください。
 
+## 最初の改造実験
+
+**今すぐ触るなら**、フォルダを丸ごと複製し、コピー側の **index.html** をダブルクリックしてブラウザで開く。同じファイルを右クリックし「プログラムから開く」でメモ帳などのエディターでも開く。見た目を変えるときは隣の **style.css** をエディターで開く。ファイルを保存してブラウザで再読み込みする。編集にはネット接続も Node.js も要らない。
+
+まず HTML で `[M06]` を検索して直後の「準備中」だけを「試しに書いた自己紹介です。」に変える。Windows なら検索は Ctrl+F、保存は Ctrl+S、ブラウザの再読み込みは Ctrl+R。実績の「準備中」が残り、写真の横の一文だけが変われば成功。戻すにはエディターで Ctrl+Z を押して保存し直す。迷ったら元のコピーから触ったファイルだけ戻す。
+
+### どこを探すか
+
+番号を角括弧ごと検索する。HTML は本文と構造、CSS は配置と見た目。同じ番号が両方の対応箇所にある。単体版の変換だけは JavaScript にある。
+
+| 検索 | 変えてみる箇所 | 別のページでも使える考え方 |
+| --- | --- | --- |
+| `[M01]` | ナビの表示名と移動先 | 同じ行き先へのリンクは複数置ける。行き先の id はページ内で一意 |
+| `[M02]` | 書体と色 | 定義を変えると参照先に波及する。対象を絞れば一部だけ変えられる |
+| `[M03]` | ロゴと説明の幅 | 子の大きさと親が割り当てる列の幅は別々に調整できる |
+| `[M04]` | 活動項目を増やす | 1件分を単位として複製する。表示順の番号と固定の識別子を区別する |
+| `[M05]` | 実績の数と列数 | 何件あるかは HTML、何列に流すかは CSS で決める |
+| `[M06]` | 写真と紹介文 | 一緒に動く要素を1つの親にまとめる。狭い画面用は CSS の `[M06-mobile]` |
+| `[M07]` | 活動記録の日付と本文 | 人が読む表記と機械が読む値を揃える。HTML 順がそのまま掲載順 |
+| `[M08]` | 単体版への変換 | HTML の読み込み指定と `scripts/export-homepage.mjs` 内の置換条件を一緒に点検する |
+
+### 写真と文章の並べ方をゼロから作る
+
+空のフォルダを作り、下のコードだけを UTF-8 で `practice.html` として保存して開く。メモ帳で保存するときはファイルの種類を「すべてのファイル」にする。末尾が `.html.txt` だとブラウザでページにならない。写真ファイルがなくても色の付いた枠で配置を確認できる。
+
+```html
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>練習用｜写真と紹介文</title>
+  <style>
+    body { margin: 20px; background: #F3EFE7; color: #252829; font-family: sans-serif; }
+    /* 親が決めるのは列幅、列間の空白、縦の揃え方。 */
+    .pair {
+      display: grid;
+      grid-template-columns: min(36%, 320px) minmax(0, 1fr);
+      gap: 32px;
+      align-items: center;
+      max-width: 1120px;
+      margin: 48px auto;
+    }
+    .photo { width: min(100%, 320px); aspect-ratio: 4 / 5; background: rgb(47 84 82 / .12); }
+    .text { overflow-wrap: anywhere; }
+    /* 同じ親に後から条件付きで指定する。HTMLを2組用意する必要はない。 */
+    @media (max-width: 820px) {
+      .pair { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <section class="pair">
+    <div class="photo"></div>
+    <div class="text">
+      <h1>プロフィール</h1>
+      <p>ここに自己紹介を入れます。</p>
+    </div>
+  </section>
+</body>
+</html>
+```
+
+**一度に変えるのは一つ。** 下の順で試し、結果を確かめてから元に戻す。
+
+1. `<p>二段落目です。</p>` を最初の段落の直後に足す。右側に文章が増える。今度はその行を `</div>` の後、`</section>` の前に移す。広い画面では写真の下に現れる。Grid が配置する単位は親の**直下の子**なので、外に出した段落は3個目のマスに入る。
+2. `align-items: center` の `center` を `start` にする。短い紹介が写真の上側に寄る。列の幅は同じ。練習用の見出しにはブラウザ標準の余白があるので、上端を正確に合わせたければ `h1 { margin-top: 0; }` も試す。
+3. ブラウザの幅を狭くする。820px以下で写真の下に文章が移る。境界を `600px` に変え、幅700pxで2列に戻るか見る。判断基準は端末の種類ではなく、ブラウザがページに使える幅。
+4. 商品紹介に転用するなら、見出しを商品名、段落を説明に変更する。親と2つの子は共通。実際のサイトでは `.pair` が `.profile-layout`、`.photo` が `.profile__photo`、`.text` が `.profile__introduction` に当たる。サイト内の一節なので見出しは h2 を使う。
+
+本体と同じように2ファイルに分けるには、`<style>` と `</style>` の**間だけ**を同じフォルダの `practice.css` に保存する。HTML側の style 要素全体を `<link rel="stylesheet" href="practice.css">` で置き換える。再読み込みして見た目が変わらなければ成功。色も列も同時に消えたら、最初にファイル名と置き場所を調べる。
+
+### 本体で変更範囲を選ぶ
+
+- **色を局所的に変える**　`style.css` の末尾に `#profile .section-kicker { color: var(--color-point); }` を足す。Profile の英字だけが赤茶になる。`#profile` とその後ろの空白を消すと、同じクラスの英字見出し全体に広がる。空白は「この要素の内側」という意味。実験後は追加した規則を消す。
+- **カードの数と列数を切り分ける**　幅が820pxを超える状態で `[M05]` の空の li を1つ複製する。10件目が4行目の左に出る。次に CSS の `.works-grid` で `repeat(3,` を `repeat(4,` に変えると、10件のまま4・4・2件の3行になる。画面が狭い場合は末尾の条件が列数を上書きする。
+- **見えない変更を追う**　写真の幅は `min(36%, 320px)`。画面幅840pxで親幅が800pxなら288pxなので、上限を400pxに変えても動かない。親幅が1120pxなら36%は403.2pxで、上限を変えた効果が見える。F12 で要素を選び Computed の `grid-template-columns` から実際の列幅を確認できる。
+
+
 ## 1. 作成・変更したファイル
 
-- `index.html`: 1ページサイト本体。SEO、OGP、Hero、About、Activities、Information、Updates、Contactを含みます。
+- `scripts/export-homepage.mjs` は、CSSと画像を含めた確認用HTMLを1個作る。サイトの公開・表示には不要。
+
+- `index.html`: 1ページサイト本体。SEO、OGP、Hero、About、Activities、Works、Profile、Information、Updates、Contactを含みます。
 - `style.css`: レスポンシブ対応のスタイル。配色、フォント、余白はCSS Custom Propertiesで管理しています。
 - `CNAME`: GitHub Pagesで `tealabhokkaido.com` を独自ドメインとして使うためのファイルです。
 - `README.md`: サイト構造、公開方法、DNS設定、設計思想、魔改造MAPをまとめた説明です。
@@ -27,11 +110,13 @@ React、Vue、Next.js、npm、bundler、CSS framework、JavaScript framework、�
 
 ## 2. サイト構造
 
-v1.1は1ページ構成のブランド公式サイトです。
+現在は1ページ構成のブランド公式サイトです。
 
-- Hero: 正式縦ロゴ、短いコピー、活動識別情報
+- Hero: 方眼の上の正式縦ロゴと2行のコピー
 - About: 活動概要
-- Activities: 現在の主な活動領域6項目
+- Activities: 主な活動領域6項目。写真がない項目は文字のみ
+- Works：実績写真のグリッド。未掲載の9枠は空欄
+- Profile は写真を左、見出しと自己紹介を右に配置。現在は準備中
 - Information: 2026年8月以降、The TEAとは独立した活動であることの明示
 - Updates: 公式サイト自身が管理する静的な活動記録。現在は掲載準備中のplaceholderを表示
 - Contact: 正式なEmailとXプロフィール
@@ -69,6 +154,7 @@ HTMLは「何が書かれているか」、CSSは「どう見せるか」、Java
 ブラウザ
 ↓
 index.htmlを読む
+├─ workforce/fonts/ibm-plex-sans-jp.css を読み、使用する文字と太さに対応するWOFF2を取得
 └─ style.cssとロゴSVGを読む
 ↓
 画面へ描画する
@@ -221,11 +307,11 @@ Information Architectureは、読む人が知りたいことへ順番にたど�
 | Updates | 実際に何をしているか。公式サイトが保有する時系列の活動記録です。 |
 | Contact | どう連絡するか。EmailとXプロフィールを示します。 |
 
-現在の流れは`Identity → Capability → Context → Evidence → Contact`です。Hero/AboutがIdentity、ActivitiesがCapability、InformationがContext、UpdatesがEvidence、Contactが接点を担当します。Informationの独立表記は引き続き見つけやすい位置に残し、Evidenceには実際に公開できる活動だけを載せます。
+最初にサイト名と活動概要を示し、活動領域、実績、プロフィールを並べる。The TEAとの関係、日付付きの記録、連絡先にはフッターからも移動できる。
 
 Activitiesは「こういう領域を扱う」というCapability、Updatesは「実際にこれを行った」というEvidenceです。Capabilityだけでは自己申告に留まるため、今後、検証可能なEvidenceを少しずつ蓄積することに価値があります。ただし、公開できない活動や架空の実績を数合わせで追加しません。
 
-将来Worksを設ける場合、Updatesは小さな活動・進捗・ニュースを時系列で並べる日誌、Worksは選別した代表実績・完成物・ケーススタディを見せるポートフォリオとして分けます。現在はUpdatesだけを実装し、Worksは将来候補です。
+Updatesには活動の進捗を日付順で、Worksには選んだ実績を写真で掲載する。
 
 ### Class / id / BEM風命名
 
@@ -239,7 +325,7 @@ Activitiesは「こういう領域を扱う」というCapability、Updatesは�
 
 章をコピーしたらidを重複させず、navの`href`と`aria-labelledby`も対応させます。`id`をCSSで指定することも可能ですが、現在は共通classをスタイルの中心にして、住所と見た目を分けています。
 
-命名はBEM完全準拠ではなく、考え方を部分的に借りています。Blockは`brand` / `hero` / `activity-card`のような部品、Elementは`brand__logo` / `hero__layout` / `activity-card__code`のような部品内の部分、Modifierは`section--ruled`のような派生です。`__`や`--`がブラウザに特別な機能を与えるわけではありません。
+命名はBEM完全準拠ではなく、考え方を部分的に借りています。Blockは`brand` / `hero` / `activity-card`のような部品、Elementは`brand__logo` / `hero__layout` / `activity-card__media`のような部品内の部分、Modifierは`section--ruled`のような派生です。`__`や`--`がブラウザに特別な機能を与えるわけではありません。
 
 ## CSSを読むための基礎
 
@@ -255,10 +341,10 @@ CSS Logical Propertiesは物理的な上下左右ではなく、文章の流れ�
 
 | 正式名称と入力 | どう決まるか | このサイトでの意図・注意 |
 | --- | --- | --- |
-| CSS math function `min(48vw, 18rem)` | viewportが1000pxなら`min(480px, 288px)`から288pxを採用 | Headerロゴの巨大化を防ぎnavの場所を残します。820px以下では式自体が上書きされます。 |
-| CSS math function `clamp(4.5rem, 11vw, 8.5rem)` | 同じ幅なら`clamp(72px, 110px, 136px)`から110px。理想値を最小・最大で制限 | Fluid Design / Fluid Spacing。Hero上余白に使用し、現在の文字サイズはMedia Queryで段階変更します。 |
-| Grid sizing function `minmax(250px, 330px)` | 250pxを最小、330pxを最大とする列の範囲を定義し、Gridが配分 | Hero右列です。単純な2値の大小比較ではなく、狭すぎれば最小幅がoverflowの原因にもなります。 |
-| Grid notation `repeat(2, minmax(0, 1fr))` | 同じ列定義を2回繰り返す | Activitiesの2列です。3に変えると3列になりますが、カード内容はHTML側で増やします。 |
+| CSS math function `min(48vw, 15rem)` | viewportが1000pxなら`min(480px, 240px)`から240pxを採用 | Headerロゴの巨大化を防ぎnavの場所を残します。820px以下では式自体が上書きされます。 |
+| CSS math function `clamp(4.5rem, 8vw, 7.5rem)` | 同じ幅なら`clamp(72px, 80px, 120px)`から80px。理想値を最小・最大で制限 | Fluid Design / Fluid Spacing。Hero上余白に使用し、現在の文字サイズはMedia Queryで段階変更します。 |
+| Grid sizing function `minmax(0, 1fr)` | 0まで縮められ、残り幅を比率で分ける | Heroの右列や実績欄が内容によって広がるのを防ぐ。 |
+| Grid notation `repeat(2, minmax(0, 1fr))` | 同じ列定義を2回繰り返す | タブレット幅の実績グリッドに使用します。 |
 
 `fr`はfraction、Gridの余剰空間を分配する比率です。`1fr 1fr`は基本的に等分、`1fr 2fr`なら1:2です。まず固定列や`gap`などを考慮するため、`1fr`は画面幅の一定割合という意味ではありません。
 
@@ -275,7 +361,7 @@ Flex/Grid itemは、既定の最小サイズが内容由来になる場合があ
 | 用語 | つまり何か | 現在の実装で読む場所 |
 | --- | --- | --- |
 | Cascade | 適用条件・出所・重要度などから、競合する宣言の優先順位を決める仕組み全体 | `@media`の条件が合うか、`!important`があるかも関わります。単に上から下ではありません。 |
-| Specificity | 同じ優先段階でSelectorの詳細度を比べること | 通常はID、class等、要素名の順に数を比較します。`.activity-card p`は`.activity-card__code`より詳細です。 |
+| Specificity | 同じ優先段階でSelectorの詳細度を比べること | 通常はID、class等、要素名の順に数を比較します。`.activity-card h3` は `h3` より詳細です。 |
 | Source Order | 詳細度なども同じ場合、後に書いた宣言が勝つこと | 基本指定とMedia Query内の`.brand__logo`。 |
 | Inheritance | その要素で値が決まっていない継承プロパティを親から引き継ぐこと | 本文の`font-family`や`line-height`。marginやwidthは通常継承しません。 |
 
@@ -331,7 +417,7 @@ Responsive SVG / Intrinsic Size:
 
 `style.css`では`inline-size`で表示幅を決め、`block-size: auto`で高さを自動にしています。SVG内部の座標系である`viewBox`と、CSSで与える画面上のサイズは別物です。現在のSVGは`width="100%" height="100%"`を持ち、固定pxのIntrinsic Sizeに頼らず、`viewBox`から得られるIntrinsic Aspect Ratioを利用しています。
 
-`viewBox` / SVG viewport / vector graphics / pathの対応と実測値は [ブランドアセットのSVG解説](assets/brand/README.md#svgの内部座標と表示サイズ) にまとめています。Asset Managementとして原本を`assets/brand/`に分け、将来の写真は`assets/images/`、共有画像は`assets/og/`、実績画像は`assets/projects/`などへ分離できます。これらの将来用ディレクトリはまだ作成していません。
+`viewBox` / SVG viewport / vector graphics / pathの対応と実測値は [ブランドアセットのSVG解説](assets/brand/README.md#svgの内部座標と表示サイズ) にまとめています。Asset Managementとして原本を`assets/brand/`に分け、将来の写真は`assets/images/`、共有画像は`assets/og/`、実績画像は`assets/works/`などへ分離できます。これらの将来用ディレクトリはまだ作成していません。
 
 ### 外部SVGとInline SVG
 
@@ -374,40 +460,107 @@ v1.1では正式ブランドパレットへ移行しています。CSSでは主�
 
 ただし変数を変えると連動するのは`var(...)`で参照している箇所だけです。SVG内部の色、headの`theme-color`、CSS内の一部の半透明背景は個別指定です。`--color-line`と`--color-brand-soft`もRGB値を直接持っており、他のTokenから自動計算していません。`--color-steel-light`は現在パレット記録として定義され、`var()`での使用箇所はありません。全配色を変えるときは、これらと文字・背景のコントラストも確認します。
 
+## 公式サイトの書体と配色
+
+[Sharpening Sapporo](https://sharpening-sapporo.com/) から参考にしたのは、活動領域と実績を分け、実績写真と人物紹介から問い合わせに進める情報構成。書体と色はTLHの既存サイトを基準にする。背景・面・ボタンなどに白や別のグレーを直書きせず、上表の6色を使う。方眼や写真枠の薄い色は、指定色を半透明にして生成りの上に重ねている。
+
+| 対象 | 書体 | 変更箇所 |
+| --- | --- | --- |
+| 本文・説明・補助の英字 | IBM Plex Sans JP Regular（400） | `body` と `.activity-card h3 span` |
+| 冒頭コピー・見出し・ナビ・英字の章名 | IBM Plex Sans JP SemiBold（600） | `.hero__lead`、`h1,h2,h3`、`.site-nav a`、`.section-kicker` |
+| 正式ロゴの文字 | SVGに輪郭を保存済み | 原本から再出力。本文の書体変更には連動しない |
+
+CSSの `font-family` は左から候補を探す。最初の書体が端末にない場合や、特定の文字を収録していない場合、後ろの候補で表示する。ブラウザ開発者ツールのElementsで本文と見出しをそれぞれ選択し、ComputedのRendered Fontsを見ると、実際に描画した書体が分かる。
+
+書体の読み込みと適用は別工程。まず `index.html` が [共通のフォント定義](workforce/fonts/ibm-plex-sans-jp.css) を読み、次に `style.css` の `--font-sans` がそのファミリーを選ぶ。和文・欧文・数字の第一候補はすべて IBM Plex Sans JP。読み込み中は端末の書体で先に表示し、取得後に切り替わる。文字が変わらない場合は、NetworkのFont欄でWOFF2の取得エラーを確認する。フォントの出所と復元方法は [書体の説明](workforce/fonts/README.md) を参照。
+
+別の書体を試す場合は、トップ専用のフォント定義を別の場所に置き、トップの `link` と `--font-sans` を組み合わせて変更する。共通の定義を直接変更すると勤怠・在庫にも影響する。単体版を作る場合は `scripts/export-homepage.mjs` の `embedFonts` と置換対象のリンクも合わせて変更する。
+
 ## Hero構造
 
-Heroはページの主役となる導入セクションです。First View / Above the Foldはスクロール前に見える範囲で、端末の高さによりHero全体と一致しない場合があります。
+PCは左に正式ロゴ、右にコピーと活動概要。820px以下ではロゴ、コピー、活動概要の順に読む。スマホもヘッダーに4つのリンクを常時表示する。リンク先の変更はヘッダーとフッターの両方を検索して行う。
 
-現在のHeroは次の役割分担です。
+| 変更するもの | 検索する場所 | 変更の効果 |
+| --- | --- | --- |
+| 冒頭の2行 | `.hero__lead` | `<br>` の位置で改行する。文章が長い場合は途中でも折り返す |
+| 正式ロゴ | `.hero-brand__logo` | 枠に対する表示幅を変更する。SVG内の図形はそのまま |
+| 方眼 | `.hero__art` | `background-size` の44pxを小さくすると方眼が細かくなる |
+| 左右の比率 | `.hero__layout` | `1.08fr` と `1fr` が余白を引いた残り幅を分ける |
 
-- `eyebrow`: `01 / INDEPENDENT LABORATORY / RESEARCH STUDIO` のような小さな分類ラベル
-- `h1.visually-hidden`: 画面には表示しないページ主題。Semantic HTMLとAccessibilityを担当します。
-- `img.hero-brand__logo`: 視覚上の正式ブランド表示。`assets/brand/logo-vertical.svg` を表示します。
-- `hero__lead`: 「北海道を基盤に、食・技術・実装を横断する。」という短いコピー
-- `aside.field-label`: 活動の識別情報。BASE、FIELDS、METHOD、STATUSを表示します。
-
-視覚上の社名はロゴ画像が担当し、HTML上の主題は `h1` が担当します。ロゴ画像は `alt="" aria-hidden="true"` とし、同じ「ティーラボラトリー北海道」をスクリーンリーダーへ二重読み上げさせないようにしています。
-
-日本語社名の不自然な改行問題は、視覚上の主役を正式縦ロゴへ移し、HTML上のページ主題を `h1.visually-hidden` に分離することで解決しています。
+`h1.visually-hidden` は読み上げ用のサイト名。画像を変更しても残す。写真を入れる場合は `.hero__art` 内の画像だけを交換し、写真に `width: 100%` と `height: auto` を指定する。
 
 ## Activities拡張
 
-Activitiesは `div.activity-list` の中に `article.activity-card` を並べる構造です。
+`#activities` の `.activity-list` に6件の `article.activity-card` がある。1件追加するときは開始タグから閉じタグまで複製して英語見出し、和文見出し、本文を変える。CSSの `counter-reset` で親要素の番号を初期化し、`counter-increment` で各記事を数える。途中に追加しても手で振り直す必要はない。
 
-6項目の現在構成:
+PCは2列、820px以下は1列。各活動の `<div class="activity-card__media"></div>` に画像がない場合は `:not(:has(img))` が枠を畳む。写真を入れる場合はその中に次のように書く。例の画像パスと代替テキストは実物に合わせる。
 
-- A-01 FOOD & BEVERAGE R&D
-- A-02 PRODUCT DEVELOPMENT
-- A-03 EQUIPMENT DEVELOPMENT
-- A-04 SOFTWARE DEVELOPMENT
-- A-05 HOKKAIDO RESEARCH
-- A-06 DESIGN & PROTOTYPING
+```html
+<img src="assets/activities/tea.webp" alt="茶葉の試作風景" loading="lazy">
+```
 
-活動を増やす場合は、`index.html` の `article.activity-card` をコピーして番号、見出し、説明文を変更します。
+## 実績とプロフィールを公開用に差し替える
 
-6項目から8項目に増やす場合、現在の2列Gridなら `2列 x 4段` として自然に表示できます。3列にしたい場合は `style.css` の `.activity-list` にある `grid-template-columns` を `repeat(3, minmax(0, 1fr))` へ変更できます。ただしカードの親は最大1120pxのcontainer全体ではなく、見出し列とgapを除いた`section__grid`の右列です。3列では本文が狭くなるため、文章量とセットで判断してください。
+1. `index.html` の `id="works"` を検索する。9個の空欄はレイアウト確認用。掲載する分だけ残し、下の例のように `li` ごと入れ替える。空欄用の `aria-hidden="true"` を残すと支援技術から画像やリンクが見えなくなる。
+2. 実績が入ったら `p.works-status` を削除する。詳細ページがない場合は `img` だけを入れ、ページを作成したらその画像を `<a href="works/tea.html">…</a>` で囲む。画像だけのリンクでは `alt` がリンク名になる。
+3. `assets` フォルダの中に `profile` フォルダを作り、公開用の写真を入れる。写真の位置情報を確認する。例のファイル名は実際の拡張子と大文字・小文字を含めて合わせる。
+4. `[M06]` 直後の空の `<div class="profile__photo"></div>` を下の写真枠の例で置き換える。次に、見出しの下の `<p>準備中</p>` だけを氏名と自己紹介の例に差し替える。`id="profile-title"` は見出しと節を結び付けているので残す。
 
-820px以下ではMedia Queryにより1列表示へ上書きされます。枚数だけ増やすならCSS変更は不要です。追加後は820pxの前後とスマートフォン幅で長い英字見出しも確認します。
+実績1件の例
+
+```html
+<li class="work-card">
+  <img src="assets/works/tea.webp" alt="ここに実績名を記入" loading="lazy">
+</li>
+```
+
+写真枠の例。画像未用意で試すなら一時的に `src="assets/brand/logo-mark.svg"`、`alt="練習用ロゴ"` に変えられる。
+
+```html
+<div class="profile__photo">
+  <img src="assets/profile/hoshina.webp" alt="保科の写真" loading="lazy">
+</div>
+```
+
+氏名と自己紹介の例。段落を増やすときは p の行だけ繰り返す。
+
+```html
+<h3>ここに氏名を記入</h3>
+<p>ここに自己紹介を記入</p>
+```
+
+枠の幅と高さは4対5。`object-fit: cover` は隙間ができない倍率まで写真を拡大・縮小する。縦長で頭が切れたら `style.css` に `.profile__photo img { object-position: 50% 20%; }` を追加する。枠より横長の写真なら上下には動けないので、最初の数値を変えて左右を合わせる。写真の全体を残すには同じセレクターに `object-fit: contain` を指定する。余った部分には枠の背景が見える。
+
+| 画面幅 | Worksの列数 | Profileの順序 |
+| --- | --- | --- |
+| 821px以上 | 3 | 左に写真、右に見出しと紹介 |
+| 461〜820px | 2 | 写真の下に紹介 |
+| 460px以下 | 1 | 写真の下に紹介 |
+
+列数を変えるには `.works-grid` の `repeat` の最初の数を変更する。各列の幅を均等にする指定が `minmax(0, 1fr)`。枠は幅4対高さ3。縦横の間隔は `gap: 20px`、820px以下は14pxに指定する。画面幅の境界では両側の数値で確認する。
+
+## 手元で表示して1ファイルにまとめる
+
+**編集用と閲覧用の区別**　普段開くのは `index.html`。書き出した1枚には HTML の教材コメントがなく、画像とフォントが長い文字列になっている。CSS を編集しても以前の単体版には反映されない。変更後にもう一度書き出す。
+
+新しいフォルダに `index.html`、`style.css`、`assets/brand` 内の3種類のSVG、`workforce/fonts` フォルダ一式を同じ階層でコピーする。単体版も作るなら `scripts/export-homepage.mjs` もコピーする。新しく追加した写真は指定したフォルダに置く。
+
+通常のサイトでは必要な文字の分割だけを取得する。単体版では次のコマンドで246個のWOFF2と著作権表記・OFLライセンスを自動で埋め込む。これでオフラインでも書体を再現できる。
+
+別のPCにHTMLだけを渡すと、相対パスで指定したCSSと画像が見つからない。単体版が必要なら、Node.jsを使って次のように書き出せる。エクスプローラーで `index.html` のあるフォルダを開き、アドレス欄に `powershell` と入力してEnter。次を1行ずつ実行する。
+
+```powershell
+node --version
+node scripts/export-homepage.mjs TLH-preview.html
+```
+
+Node.js が未導入で `node` が認識されない場合でも、通常の編集と表示はできる。単体版が必要なときだけ [Node.js](https://nodejs.org/ja) をインストールし、PowerShell を開き直す。
+
+出力先はこのフォルダ。既存ファイルを上書きしないため、2回目は末尾を `TLH-preview-2.html` などに変える。スクリプトはCSSを `style` に入れ、画像を文字列にしたデータURLへ変換する。元のHTML・CSS・画像を編集して再出力する。出力ファイルは確認用で、公開用の `index.html` へ上書きしない。別ページや連絡先のリンク先までは同梱されない。
+
+単体版だけ失敗したら、`[M08]` の変換条件を確認する。`EEXIST` は出力名の重複、`ENOENT` は読み込むファイルや保存先フォルダの不足を示す。素材は `assets/` 以下に置き、パスは半角英数字、ハイフン、下線、ドット、スラッシュを使う。画像の src は半角の二重引用符で囲む。変換はこのHTMLの書き方に合わせているため、リンクタグを書き換えた場合はスクリプト内の検索文字列も照合する。
+
+確認時には320pxと390pxでロゴ下のナビからWorksへ移動し、横スクロールや文字切れがないかを見る。PCではヘッダーとフッターのリンクにTabで順に移動し、Enterで対象の見出しが表示されることを確かめる。実画像を入れた後はトリミングも確認する。
 
 ## 魔改造MAP
 
@@ -425,17 +578,19 @@ Activitiesは `div.activity-list` の中に `article.activity-card` を並べる
 | Heroに写真を入れる | `index.html` の `.hero` 周辺と `style.css` の `.hero__layout` | HTML `img` / Responsive Image / Layout |
 | HeroにCTAボタンを入れる | `index.html` の `.hero__content` | Link / Button / Above the Fold |
 | Activitiesを追加する | `index.html` の `article.activity-card` | Component / Semantic HTML |
-| Activitiesの列数を変更する | `style.css` の `.activity-list` | CSS Grid / Grid Layout |
+| 写真の右にプロフィールの文字をまとめる | `[M06]` の `.profile__introduction` 内に見出しと段落を置く | CSS Grid の直下の子、文書順 |
+| 写真と文章の縦位置を揃える | `.profile-layout` の `align-items` を `start` で上揃え、`center` で中央揃え | Grid のブロック軸の配置 |
+| 実績の列数を変更する | `style.css` の `.works-grid` | CSS Grid / Grid Layout |
 | スマホ表示を変更する | `style.css` の `@media` | Responsive Design / Breakpoint / Cascade |
 | OGP画像を追加する | `index.html` の `head` | OGP / Twitter Card / Social Metadata |
-| 実績セクションを追加する | `index.html` のセクション追加位置 | Semantic HTML / Information Architecture |
+| 実績を追加する | `index.html` の `.works-grid` | Semantic HTML / Information Architecture |
 | 別ページ化する | 新規HTMLファイルとナビゲーション | Multi-page Static Site |
 | サイト独自の動きを追加する | `style.css` または将来の自作`script.js` | Animation / Interaction / prefers-reduced-motion |
 | 問い合わせフォームを作る | `index.html` の `#contact` | Form / Backend / Privacy |
 | ダークモードを作る | `style.css` の `:root` とMedia Query等 | Theme / CSS variables / color-scheme |
 | ゲーム事業を将来追加する | Activitiesまたは新規section | Information Architecture / Content Strategy |
 | 本文幅を変える | `style.css` の `--container` と `.container` | Layout / max-width / margin-inline |
-| フォントを変える | `style.css` の `--font-serif` / `--font-sans` | Font Stack / CSS Inheritance |
+| フォントを変える | `index.html` の書体CSSと `style.css` の `--font-sans` | Font Stack / CSS Inheritance |
 | 見出し階層を整理する | `index.html` の `h1` / `h2` / `h3` | Semantic HTML / Accessibility |
 | ナビ項目を増やす | `index.html` の `nav` と対応する `section id` | Fragment Link / id / href |
 | メールアドレスを変更する | `index.html` の`#contact`にある表示文字と`mailto:` | URI Scheme / Contact Information |
@@ -447,7 +602,7 @@ Activitiesは `div.activity-list` の中に `article.activity-card` を並べる
 | 活動記録の並びを変更する | `.updates-list`内の`article`順 | Source Order / Chronological Log |
 | 日付列の幅を変更する | `style.css`の`.update-entry` | CSS Grid / `minmax()` / `fr` |
 | スマホのUpdatesを変更する | 460px以下の`.update-entry` | Responsive Design / Breakpoint |
-| UpdatesをWorksへ分離する | 新しいsectionまたは新規HTML | Information Architecture / Evidence |
+| 代表実績を掲載する | `#works` の `.work-card` | Information Architecture / Evidence |
 | 100件以上を管理する | UpdatesのData管理方式 | JSON / Markdown / SSG / CMS |
 | X埋め込みを再導入する | 原則非推奨。目的と障害時の影響から再検討 | External Dependency / Vendor Lock-in |
 | X以外のSNSを追加する | Contactまたは新しいsection | External Link / Information Architecture |
@@ -493,7 +648,7 @@ Networkの`Disable cache`は通常DevToolsを開いている間の診断に使�
 | faviconが変わらない | favicon cache / `link rel="icon"` | 参照先とGitHub上のSVGを先に確認し、タブの再表示等を試す。 |
 | ページ内リンクが飛ばない | `href="#..."` / `id` | 参照先の綴りとidの一意性を確認。ARIAが参照する見出しidとの混同にも注意。 |
 | 色を一括変更したい | `:root` Design Token | var()の参照範囲を確認。外部SVGや直接指定の色まで自動では変わりません。 |
-| Activitiesを増やしたい | `article.activity-card` | `activity-list`内へコピーし、番号・h3・説明文を更新。2列なら8枚でも列数変更は不要。 |
+| Activitiesを増やしたい | `article.activity-card` | `activity-list`内へコピーし、h3・説明文・写真を更新。番号は自動。 |
 | ロゴ比率がおかしい | SVG viewBox / `block-size: auto` | 原本を修正する前にCSSの幅と高さ、親の制約、viewBox内の余白を確認。 |
 | h1の文字設定を変えてもロゴが変わらない | `h1.visually-hidden` / SVG | 見出しは意味、ロゴは視覚表現を担当。SVGの文字はカーブ化済みです。 |
 | h1が見えない | `.visually-hidden` | 現在は意図した動作。削除やdisplay:noneにせず、支援技術に残る見出しかを確認。 |
@@ -508,7 +663,7 @@ Networkの`Disable cache`は通常DevToolsを開いている間の診断に使�
 
 ## 教材として学ぶ順序
 
-1. `index.html`のmainを読み、Hero → About → Activities → Information → Updates → Contactの情報順と見出し階層を追う。
+1. `index.html`のmainを読み、Hero → About → Activities → Works → Profile → Information → Updates → Contactの情報順と見出し階層を追う。
 2. classとidを手がかりに`style.css`を検索し、`:root`から部品へのvar()参照を追う。
 3. DevToolsで1つの値を試し、min() / clamp() / Grid / min-sizeが実サイズにどう効くかを見る。
 4. 820px / 460pxの前後を試し、StylesとComputedで上書きを確かめる。
@@ -635,7 +790,6 @@ IPv6も使う場合:
 - `--color-steel`
 - `--color-steel-light`
 - `--color-brand-soft`
-- `--font-serif`
 - `--font-sans`
 - `--container`
 - `--space-*`
@@ -648,7 +802,6 @@ IPv6も使う場合:
 
 今回は実装していませんが、将来的に次のようなセクションやページを追加できます。
 
-- Works / 実績
 - Projects
 - Products
 - Research Notes
@@ -663,12 +816,12 @@ IPv6も使う場合:
 
 ## 公開前に確認したい点
 
-2026-09-09のコメント監査では、説明の誤りと実コードの確認事項を分けました。`.visually-hidden`の未使用説明、HeroとFirst Viewの混同、BreakpointやCascadeの不正確な説明は訂正済みです。以下のCSSは今回変更していません。
+2026-09-09のコメント監査では、説明の誤りと実コードの確認事項を分けました。`.visually-hidden`の未使用説明、HeroとFirst Viewの混同、BreakpointやCascadeの不正確な説明は訂正済みです。以下は当時の記録です。
 
 | 区分 | 現在の状態と確認事項 |
 | --- | --- |
 | 実コード上の不整合 | 活動番号の`.activity-card__code`は`--color-point`を指定していますが、`.activity-card p`の方がSpecificityが高いため、実際には`--color-muted`が優先します。番号へPoint色を使う意図かどうかを確認してから修正する箇所です。 |
-| 実コード上の要確認 | `a:focus-visible`の枠は`--color-brand-soft`(透明度0.12)です。単色の`--color-bg`上へ合成した計算では約1.20:1のコントラストで、薄い枠になります。実ページの背景とTab操作で視認性を確認し、必要なら別作業で色を見直します。 |
+| 変更済み | キーボード操作のフォーカス枠にはブランドの深緑を使い、暗いフッターでは生成り色に切り替えます。 |
 
 コメント量に起因する点として、元の文字コード宣言は先頭1024バイトの範囲をわずかに超えていました。今回、その前のコメントを短くして範囲内へ戻しました。`meta charset`要素の位置関係・属性・値は変更していません。今後も冒頭に長い説明を追加せず、詳細はREADMEへ置きます。[HTML Standard: 文字コード宣言](https://html.spec.whatwg.org/multipage/semantics.html#charset)
 

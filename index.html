@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ja">
 <head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <!--
     【このファイル / Semantic HTML】情報と構造を担当し、見た目はstyle.cssへ分担します。
     headはブラウザ・検索エンジン・SNS向け設定、bodyは本文です。改造の診断手順はREADMEにまとめています。
@@ -10,9 +12,9 @@
     【ブラウザ向け】
     charsetは文字コード。文字化けを避けるためUTF-8で保存し、宣言全体を先頭1024バイト以内に収めます。
     viewportはResponsive Designの基礎。スマホでPC幅を縮小表示せず、端末幅をCSSの表示領域に使います。
-    注意: この宣言より前に長い学習コメントを足さないでください。
+    魔改造は README.md の「最初の改造実験」から。同じ [M番号] をこのファイルと style.css で検索できます。
+    コメントはブラウザから読めます。未公開の個人情報や鍵はここにも書かないこと。
   -->
-  <meta charset="utf-8">
   <!--
     【トップページ全体の取扱説明書 / 2026-10】
     現役: https://tealabhokkaido.com/ の会社・研究活動紹介ページ。
@@ -23,11 +25,10 @@
     一般化: Semantic HTML（情報の意味と文書構造を担当）。
     魔改造: 文章やセクションの追加はこのHTML、色・配置・余白はstyle.css。
       サイト名変更時はtitle / h1 / OGP / footerも整合させる。
-    依存: style.css、assets/brand/*.svg、CNAME（独自ドメイン）。
+    依存: style.css、workforce/fonts/（書体）、assets/brand/*.svg、CNAME（独自ドメイン）。
     注意: SVGの原本pathはロゴ表示サイズを変えるために編集しない。
     詳細はREADMEとassets/brand/README.md。
   -->
-  <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <!--
     【検索エンジン向け / SEO】
@@ -87,193 +88,145 @@
     この行を消すと内容は残りますが、現在のデザインは適用されません。
     hrefはRelative URL(相対パス)です。別階層にHTMLを増やすと基準位置が変わるため、READMEの相対パスの説明を確認します。
   -->
+  <!-- [M02] 先に共通書体を登録し、次の style.css で使う書体を選ぶ。ロゴの字形はSVGの図形。
+       [M08] この2行の表記を変えるときは、単体版を作るスクリプトの検索文字列にも反映する。 -->
+  <link rel="stylesheet" href="workforce/fonts/ibm-plex-sans-jp.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <!--
-    【アクセシビリティ / skip-link】
-    キーボード操作やスクリーンリーダー利用者が、毎回ナビゲーションを通らず本文(main)へ移動するためのリンクです。
-    href="#main" は main id="main" と対応しています。idとhref="#..."の組み合わせはページ内リンクの基本です。
-  -->
+<body id="top">
   <a class="skip-link" href="#main">本文へ移動</a>
-
-  <!--
-    【Semantic HTML / header】
-    headerはページ上部の導入・ナビゲーション領域を表す意味付きタグです。
-    全部divでも見た目は作れますが、header/nav/main/section/footerを使うと、ブラウザや支援技術にも構造が伝わります。
-    classは再利用する部品名です。BEMの考え方を部分的に借り、brand / hero / activity-cardをBlock、
-    brand__logo / hero__layout / activity-card__codeをElement、section--ruledをModifier(派生)として区別します。
-    名前だけで親子関係や見た目は生まれません。class変更時はCSS側のSelectorも合わせて確認します。
-  -->
+  <!-- [M01] リンクと行き先。表示名だけなら Profile の文字だけ変えてよい。
+       行き先の名前を変えるなら、上下の href="#profile" と section の id="profile" を揃える。
+       aria-labelledby は見出しの別の id を参照する。節を複製したら両方の組を確認。 -->
   <header class="site-header">
     <div class="container site-header__inner">
-      <!-- サイト名変更箇所: リンクの読み上げ名はaria-label、視覚上の表記は正式SVGが担当します。 -->
-      <a class="brand" href="#" aria-label="ティーラボラトリー北海道 ホーム">
-        <!--
-          【Asset Variant / Responsive SVG / Decorative Image】
-          Headerは横長スペースなので logo-horizontal.svg を使います。logo-mark.svgを重ねず、横ロゴ1つに役割を絞ります。
-          外部SVGをimgで読むことで、Affinityの正式データを独立管理し、HTMLへpathを大量に埋め込まずに済みます。
-          brandリンクのAccessible Nameはaria-labelが担当し、画像はalt="" aria-hidden="true"で装飾扱いにして二重読み上げを避けます。
-          注意: 画像のaltを空にしたまま親のaria-labelまで消すと、リンク先の意味が支援技術へ伝わらなくなります。
-          魔改造するきっかけ: Headerだけマーク単体にしたい、monochrome版やdark background用ロゴにしたい場合はsrcとCSSの.brand__logoを確認します。
-        -->
-        <img class="brand__logo" src="assets/brand/logo-horizontal.svg" alt="" aria-hidden="true">
+      <a class="brand" href="#top" aria-label="ティーラボラトリー北海道 ホーム">
+        <img class="brand__logo" src="assets/brand/logo-horizontal.svg" alt="">
       </a>
-
-      <!--
-        【nav / ARIA / ページ内リンク】
-        navは主要な移動リンクのまとまりです。aria-labelは、このナビが何のためのナビかを支援技術へ伝えます。
-        href="#about" は id="about" のsectionへ移動します。セクションIDを変える場合、nav側のhrefもセットで変更してください。
-      -->
-      <nav class="site-nav" aria-label="主要セクション">
-        <a href="#about">About</a>
+      <nav class="site-nav" aria-label="主要セクション" lang="en">
         <a href="#activities">Activities</a>
-        <a href="#information">Information</a>
-        <a href="#updates">Updates</a>
+        <a href="#works">Works</a>
+        <a href="#profile">Profile</a>
         <a href="#contact">Contact</a>
       </nav>
     </div>
   </header>
 
-  <!--
-    【main / 見出し階層】
-    mainはページ固有の主要コンテンツです。原則1ページに1つだけ置きます。
-    h1はページ全体の主題、h2は各sectionの見出し、h3はカード内の小見出しです。見た目の大きさではなく情報階層として使います。
-  -->
   <main id="main">
-    <!--
-      【Hero / First View / Above the Fold】
-      Heroは主役となる導入セクション。First View / Above the Foldはスクロール前に見える範囲で、端末の高さによりHero全体とは一致しません。
-      このサイトでは「活動主体名」と「何をする活動か」を30秒以内に伝える場所です。
-      v1.1では正式な縦ロゴを視覚上の主役にし、HTML上のページ主題はh1として別に保持しています。
-      写真・動画・CTAボタン・新しい肩書きを足す場合は、このsection内と .hero 系CSSを編集します。
-    -->
+    <!-- [M03] 左の図と右の文章は hero__layout の直下に一つずつ置く。
+         説明は hero__content の中に p を追加。外に置くと別のマスに入る。
+         サイト名は h1 で伝えているため、ロゴは alt を空にして重複を避ける。 -->
     <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title" class="visually-hidden">ティーラボラトリー北海道</h1>
       <div class="container hero__layout">
-        <div class="hero__content">
-          <p class="eyebrow"><span>01</span> INDEPENDENT LABORATORY / RESEARCH STUDIO</p>
-          <!--
-            【Semantic HTMLとVisual Identityの分離 / Visually Hidden】
-            視覚上の社名は下のlogo-vertical.svgが担当しますが、HTML上のページ主題としてh1は残します。
-            visually-hiddenは現在このh1で使用中です。視覚上だけ隠して、見出し構造を支援技術に残すAccessibilityパターンです。
-            画像側はalt="" aria-hidden="true"なので、スクリーンリーダーに「ティーラボラトリー北海道」を二重読み上げさせません。
-            注意: h1を削除したりdisplay:noneへ変えたりせず、hero-titleとsectionのaria-labelledbyの対応を保ちます。
-          -->
-          <h1 id="hero-title" class="visually-hidden">ティーラボラトリー北海道</h1>
-          <!--
-            【Asset Variant / Responsive SVG / Intrinsic Aspect Ratio】
-            Heroは主ブランド表示なので、縦組みvariantの logo-vertical.svg を使います。
-            viewBoxは絵の内部座標、CSSのinline-sizeはブラウザ上の表示幅です。block-size:autoが固有の縦横比を保ちます。
-            表示を小さくしたいだけならCSSを調整します。viewBoxやpathを編集すると、絵の余白・形状まで変わってしまいます。
-            魔改造するきっかけ: Heroだけ横ロゴへ変えたい、ロゴサイズを変えたい、新しいdark背景用variantを使いたい場合は、このsrcと.hero-brand__logoを編集します。
-          -->
-          <img class="hero-brand__logo" src="assets/brand/logo-vertical.svg" alt="" aria-hidden="true">
-          <p class="hero__lead">
-            北海道を基盤に、<br>
-            食・技術・実装を横断する。
-          </p>
+        <div class="hero__art">
+          <img class="hero-brand__logo" src="assets/brand/logo-vertical.svg" alt="">
         </div>
-
-        <!--
-          【aside / dl dt dd】
-          asideは本文を補足する関連情報です。ここでは標本ラベルのような識別情報として使っています。
-          dl(description list)は用語と説明のリスト、dtは項目名、ddは内容です。BASE=Hokkaidoのような対応関係に向いています。
-          aria-labelは見出しがないasideに「活動の識別情報」という名前を与えます。
-          事業領域が増えたら、FIELDSやMETHODのddを更新します。項目を増やす場合はdt/ddのセットを追加します。
-        -->
-        <aside class="field-label" aria-label="活動の識別情報">
-          <p class="field-label__code">TLH / 2026</p>
-          <dl>
-            <div>
-              <dt>BASE</dt>
-              <dd>Hokkaido</dd>
-            </div>
-            <div>
-              <dt>FIELDS</dt>
-              <dd>Food, Equipment, Software, Research</dd>
-            </div>
-            <div>
-              <dt>METHOD</dt>
-              <dd>Research, Prototype, Implementation</dd>
-            </div>
-            <div>
-              <dt>STATUS</dt>
-              <dd>Independent activity</dd>
-            </div>
-          </dl>
-        </aside>
-      </div>
-    </section>
-
-    <!--
-      【section / aria-labelledby】
-      sectionは主題のある章を表すSemantic HTMLです。class="section"は共通スタイル、id="about"はページ内固有の住所です。
-      href="#about"はsectionへ移動し、aria-labelledby="about-title"はh2のidを参照して章のAccessible Nameを決めます。
-      idはページ内で一意にします。章をコピーするときはsectionとh2のidをそれぞれ更新し、リンクとARIAの参照も合わせます。
-    -->
-    <section class="section" id="about" aria-labelledby="about-title">
-      <div class="container section__grid">
-        <div class="section__meta">
-          <p class="section-kicker">02 / ABOUT</p>
-          <h2 id="about-title">活動について</h2>
-        </div>
-        <div class="section__body">
-          <!-- About文章: 活動内容が変わったら、この段落を中心に更新してください。 -->
-          <p>
-            ティーラボラトリー北海道は、北海道を基盤に、食品・飲料の商品開発、機器開発、飲食店向けソフトウェア開発、地域資源の調査などを行う独立した研究・制作活動です。食品科学、工学、デザイン、ソフトウェアなど複数の領域を横断し、現場の問題を調べ、試作し、実装し、検証することを重視しています。
-          </p>
+        <div class="hero__content" id="about">
+          <p class="section-kicker" lang="en">Independent Laboratory</p>
+          <p class="hero__lead">北海道を基盤に、<br>食・技術・実装を横断する。</p>
+          <!-- About文章。導入の直下で活動の範囲と進め方を伝える。 -->
+          <p>ティーラボラトリー北海道は、食品・飲料の商品開発、機器開発、飲食店向けソフトウェア開発、地域資源の調査を行う独立した研究・制作活動です。</p>
+          <p>食品科学、工学、デザイン、ソフトウェアの視点から、現場の問題を調べ、試作と検証を重ねます。</p>
         </div>
       </div>
     </section>
 
-    <!--
-      【Activities / Component】
-      activity-listはカード全体の並び、article.activity-cardは1つの活動項目です。
-      HTMLは「活動項目が6つある」という内容と構造を担当し、CSSは「2列カードに見せる」という見た目を担当します。
-      活動を8項目へ増やす場合は article.activity-card をコピーし、番号、見出し、説明文を変更します。
-      Componentとして同じclassを再利用するため、カードごとのCSSは不要です。820px以下ではCSSが1列へ上書きします。
-      注意: articleをactivity-listの外へ置くとGridの対象から外れます。長い名称を追加したら狭い幅で折返しも確認します。
-    -->
-    <section class="section section--ruled" id="activities" aria-labelledby="activities-title">
-      <div class="container section__grid">
-        <div class="section__meta">
-          <p class="section-kicker">03 / ACTIVITIES</p>
+    <!-- [M04] 1件増やすには、article の開始から終了までを activity-list 内に複製する。
+         英語、日本語、説明を書き換える。番号は並び順で変わるので固定の識別には使わない。
+         media の中に img を置くと写真欄が開く。画像なしでも項目全体は残る。 -->
+    <section class="section" id="activities" aria-labelledby="activities-title">
+      <div class="container">
+        <div class="portfolio-heading">
+          <p class="section-kicker" lang="en">Activities</p>
           <h2 id="activities-title">主な活動領域</h2>
         </div>
-        <div class="section__body">
-          <!-- Activities: 項目を増やす場合は article.activity-card を追加してください。 -->
-          <div class="activity-list">
-            <article class="activity-card">
-              <p class="activity-card__code">A-01</p>
-              <h3>FOOD &amp; BEVERAGE R&amp;D</h3>
+        <div class="activity-list">
+          <article class="activity-card">
+            <div>
+              <h3><span lang="en">Food &amp; Beverage R&amp;D</span>食品・飲料の研究</h3>
               <p>茶、食品、飲料に関する調査、処方設計、試作、官能評価。</p>
-            </article>
-            <article class="activity-card">
-              <p class="activity-card__code">A-02</p>
-              <h3>PRODUCT DEVELOPMENT</h3>
+            </div>
+            <div class="activity-card__media"></div>
+          </article>
+          <article class="activity-card">
+            <div>
+              <h3><span lang="en">Product Development</span>商品開発</h3>
               <p>飲料・食品の商品企画、レシピ開発、店舗への実装。</p>
-            </article>
-            <article class="activity-card">
-              <p class="activity-card__code">A-03</p>
-              <h3>EQUIPMENT DEVELOPMENT</h3>
+            </div>
+            <div class="activity-card__media"></div>
+          </article>
+          <article class="activity-card">
+            <div>
+              <h3><span lang="en">Equipment Development</span>機器開発</h3>
               <p>飲食店向け機器、治具、工程改善、プロトタイプの設計・開発。</p>
-            </article>
-            <article class="activity-card">
-              <p class="activity-card__code">A-04</p>
-              <h3>SOFTWARE DEVELOPMENT</h3>
+            </div>
+            <div class="activity-card__media"></div>
+          </article>
+          <article class="activity-card">
+            <div>
+              <h3><span lang="en">Software Development</span>ソフトウェア開発</h3>
               <p>飲食店向け業務ソフトウェア、店舗オペレーション支援ツール、UIの開発。</p>
-            </article>
-            <article class="activity-card">
-              <p class="activity-card__code">A-05</p>
-              <h3>HOKKAIDO RESEARCH</h3>
+            </div>
+            <div class="activity-card__media"></div>
+          </article>
+          <article class="activity-card">
+            <div>
+              <h3><span lang="en">Hokkaido Research</span>北海道の地域調査</h3>
               <p>北海道の食品、地域資源、文化、産業に関する調査。</p>
-            </article>
-            <article class="activity-card">
-              <p class="activity-card__code">A-06</p>
-              <h3>DESIGN &amp; PROTOTYPING</h3>
+            </div>
+            <div class="activity-card__media"></div>
+          </article>
+          <article class="activity-card">
+            <div>
+              <h3><span lang="en">Design &amp; Prototyping</span>デザインと試作</h3>
               <p>グラフィック、UI/UX、試作、検証を通じた実装。</p>
-            </article>
+            </div>
+            <div class="activity-card__media"></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- [M05] 件数は ul 内の li の数、列数は CSS の works-grid で決まる。
+         最初の実績を入れるときは空欄の li を丸ごと README の例に置き換え、残りの空欄と
+         works-status を削除。aria-hidden が残ると画像やリンクまで読み上げ対象から外れる。
+         詳細ページができたら img を a で囲む。画像だけのリンクでは alt が行き先を伝える。 -->
+    <section class="section" id="works" aria-labelledby="works-title">
+      <div class="container">
+        <div class="portfolio-heading">
+          <p class="section-kicker" lang="en">Works</p>
+          <h2 id="works-title">実績</h2>
+        </div>
+        <p class="works-status">準備中</p>
+        <ul class="works-grid">
+          <li class="work-card" aria-hidden="true"></li>
+          <li class="work-card" aria-hidden="true"></li>
+          <li class="work-card" aria-hidden="true"></li>
+          <li class="work-card" aria-hidden="true"></li>
+          <li class="work-card" aria-hidden="true"></li>
+          <li class="work-card" aria-hidden="true"></li>
+          <li class="work-card" aria-hidden="true"></li>
+          <li class="work-card" aria-hidden="true"></li>
+          <li class="work-card" aria-hidden="true"></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- [M06] 写真と文章を横に並べる基本形。親の直下に「写真枠」「文章のまとまり」の2要素を置く。
+         氏名の h3 や経歴の p は右のまとまりの中へ。見出しも一緒に動く。
+         商品写真と解説、地図と住所にも使える。狭い画面では記述順に縦に並ぶ。 -->
+    <section class="section" id="profile" aria-labelledby="profile-title">
+      <div class="container profile-layout">
+        <!-- 写真はこの空の div の内側に img を挿入する。枠を残すと縦横比をCSSで管理できる。 -->
+        <div class="profile__photo"></div>
+        <div class="profile__introduction">
+          <div class="portfolio-heading">
+            <p class="section-kicker" lang="en">Profile</p>
+            <h2 id="profile-title">プロフィール</h2>
           </div>
+          <!-- 下の1行を氏名と紹介文に差し替える。段落を足す場合もこの位置。 -->
+          <p>準備中</p>
         </div>
       </div>
     </section>
@@ -286,7 +239,7 @@
     <section class="section" id="information" aria-labelledby="information-title">
       <div class="container section__grid">
         <div class="section__meta">
-          <p class="section-kicker">04 / INFORMATION</p>
+          <p class="section-kicker">Information</p>
           <h2 id="information-title">The TEAとの関係</h2>
         </div>
         <div class="section__body">
@@ -302,6 +255,7 @@
     </section>
 
     <!--
+      [M07] 並べ替えは article ごと。日付だけ変えても自動では移動しない。
       【Updates / Static Content / Source of Truth】
       活動記録の本文を自サイトのHTMLで保持し、TEA LABORATORY HOKKAIDO公式サイトを一次情報源(Source of Truth)にします。
       Xは任意の補助参照先です。Xリンクがない、またはリンク先が利用できない場合も、日付・タイトル・説明だけで記録が成立します。
@@ -315,7 +269,7 @@
     <section class="section section--ruled" id="updates" aria-labelledby="updates-title">
       <div class="container section__grid">
         <div class="section__meta">
-          <p class="section-kicker">05 / UPDATES</p>
+          <p class="section-kicker">Updates</p>
           <h2 id="updates-title">活動記録</h2>
         </div>
         <div class="section__body">
@@ -355,8 +309,8 @@
     <section class="section section--contact" id="contact" aria-labelledby="contact-title">
       <div class="container section__grid">
         <div class="section__meta">
-          <p class="section-kicker">06 / CONTACT</p>
-          <h2 id="contact-title">CONTACT</h2>
+          <p class="section-kicker">Contact</p>
+          <h2 id="contact-title">お問い合わせ</h2>
         </div>
         <div class="section__body">
           <dl class="contact-list">
@@ -392,7 +346,15 @@
   <footer class="site-footer">
     <div class="container site-footer__inner">
       <!-- サイト名変更箇所: フッターの英語表記です。 -->
-      <p>TEA LABORATORY HOKKAIDO</p>
+      <a href="#top" class="footer-home" aria-label="ティーラボラトリー北海道 ページ先頭へ">TEA LABORATORY HOKKAIDO</a>
+      <nav class="footer-nav" aria-label="フッター">
+        <a href="#activities">Activities</a>
+        <a href="#works">Works</a>
+        <a href="#profile">Profile</a>
+        <a href="#contact">Contact</a>
+        <a href="#information">Information</a>
+        <a href="#updates">Updates</a>
+      </nav>
       <small>&copy; 2026 Tea Laboratory Hokkaido</small>
     </div>
   </footer>
