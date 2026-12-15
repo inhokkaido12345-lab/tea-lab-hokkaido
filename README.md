@@ -1494,3 +1494,9 @@ D8は**診断用**であり、管理者表示を今後の書込APIの認可代�
 全体設計は[2026-11-17の現行適用ガイド](https://github.com/inhokkaido12345-lab/tlh-platform/blob/main/docs/TLH_PLATFORM_ARCHITECTURE.md)から参照します。共通所属API・一般登録受付・全アプリSSOの完成と、登録画面の公開は別に判定します。
 
 在庫アプリだけを使う人も、`/account/` で本人情報の確認とThe TEAの従業員招待・受取を行えます。[利用手順・再構築・APIの境界](account/README.md)。打刻・在庫の業務処理や既存ID・保存先は変更しません。一般登録の受付開始は別の判断で、この画面の追加だけでは開放しません。
+
+## 焼き菓子予約の実機試験
+
+software/commerce/ はThe TEAのLINEから開く試験画面。店舗用は同じ場所の admin/ で、在庫管理の employee-login.js を読み込む。既存のログイン窓を移動する際は予約側のログインも確認する。画面には試験中と明記し、実際の注文は受け付けない。
+
+画面の変更はTLH Commerceのソース側で行う。Node.js 24で `node --test` の後、`node scripts/build-gas.mjs` に予約専用のLIFF IDとウェブアプリURLの順で渡す。生成した dist/site/software/commerce/ の中身だけをこの場所に配置し、Google用コード、店舗許可、台帳と認証情報は含めない。試験用の店舗画面で「予約サーバーの接続を確認」を押すと、ログイン前の要求が拒否されることを確認できる。
