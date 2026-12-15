@@ -242,13 +242,25 @@ const commerceConnection=(()=>{
     generation++;refreshing=false;status();
     return accept(await request(command));
   }
-  async function sync(force=false){
+  // 開いたままの台帳は通常5分、警告が切り替わる直前だけ1分間隔で確認する。
+  // 表示中の一覧や入力を勝手に作り直さないよう、編集中・裏画面では自動更新を見送る。
+  function editingLedger(){
+    return document.hidden||modal.open||document.activeElement?.matches('input,select,textarea');
+  }
+  if(staffPage)setInterval(()=>{
+    if(!db||editingLedger())return;
+    const time=now.slice(11);
+    const near=[['17:55','18:00'],['19:25','19:30'],['19:55','20:00'],['23:55','24:00']]
+      .some(([start,end])=>time>=start&&time<end);
+    if(Date.now()-lastRead>=(near?1:5)*60000)void sync(true,true);
+  },15000);
+  async function sync(force=false,automatic=false){
     if(!db||stopped||busy||refreshing||(!force&&Date.now()-lastRead<refreshAfterMs))return;
     const version=generation;
     refreshing=true;status();
     try{
       const out=await request(null,version);
-      if(version!==generation||stopped)return;
+      if(version!==generation||stopped||(automatic&&editingLedger()))return;
       const previous=db;
       accept(out);
       if(!staffPage&&page==='shop')refreshCart(previous);
@@ -548,7 +560,7 @@ function record(o,admin=false){
   }else if(!admin&&v){
     acts=`<div class="actions">${!o.closed&&now<deadline(o)?button('edit','ご予約の変更','',o.id)+button('cancel','ご予約の取り消し','danger link',o.id):''}${button('again','同じお菓子を選ぶ','link',o.id)}</div>`;
   }
-  return `<article class="record"><div class="between"><h3>予約番号　${o.id}${admin?'　<small>第'+o.rev+'版</small>':''}</h3><span class="tag ${o.closed?'done':o.request?'wait':''}">${admin?label(o):guestStatus(o)}</span></div>
+  return `<article class="record"><div class="between"><h3>予約番号　${o.id}${admin?'　<small>第'+o.rev+'版</small>':''}</h3><span class="tag ${o.closed?'done':o.request?'wait':''}">${admin?(o.request&&reviewStage(o)==='missed'?'承認漏れ・要対応':label(o)):guestStatus(o)}</span></div>
   ${!admin&&o.closed==='見送り'?'<p>申し訳ございません。今回はご希望に沿うことができませんでした。</p>':''}
   ${!admin&&o.closed==='再販売へ移行'?'<p>お取り置きの期限を過ぎましたので、ご予約をキャンセル扱いとさせていただきました。<br>ご用意した商品は、店頭での販売に切り替えました。</p>':''}
   ${o.live?details(o.live):''}${!admin&&inStock(o)?pickupNotice(o.live,true):''}

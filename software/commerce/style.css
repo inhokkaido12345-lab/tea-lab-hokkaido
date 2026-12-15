@@ -121,6 +121,19 @@ details p{font-size:13px;padding:8px 0}
 .record p{white-space:pre-wrap}
 .record .lines{padding:0}
 .proposal{background:#ede6da;padding:12px}
+.reviews{margin:0 0 16px;display:grid;gap:4px}
+.review-row{display:flex;align-items:center;gap:2px 18px;flex-wrap:wrap;background:var(--soft);border-left:3px solid var(--mute);padding:5px 13px}
+.review-row .row{gap:2px 8px;max-height:126px;overflow-y:auto}
+.review-row.today,.review-row.soon{border-color:var(--rust);color:var(--rust);background:#f7e7d9}
+.review-row.soon,.review-row.missed{background:var(--rust);color:var(--white)}
+.review-row.missed button:hover,.review-row.soon button:hover{background:#ffffff21}
+.review-row button:focus-visible{outline-color:currentColor;outline-offset:-2px}
+.forecast h3{font-size:14px}
+.forecast .table :is(th,td){padding:7px 2px;font-size:12px;text-align:right}
+.forecast .table th:first-child{text-align:left;max-width:9em}
+.forecast .table th:not(:first-child){white-space:nowrap}
+.forecast .table tfoot,.forecast .table td:last-child{font-weight:600;color:var(--ink);background:var(--soft)}
+@media(max-width:420px){.forecast .table :is(th,td){font-size:11px}.forecast .table th:first-child{max-width:6em}}
 .tabs{border-bottom:1px solid var(--line);margin-bottom:22px;padding-bottom:9px}
 .box{border-top:1px solid var(--ink);padding:15px 0}
 .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border-block:1px solid var(--line);padding:14px 0}

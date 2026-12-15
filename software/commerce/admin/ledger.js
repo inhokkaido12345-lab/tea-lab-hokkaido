@@ -242,13 +242,25 @@ const commerceConnection=(()=>{
     generation++;refreshing=false;status();
     return accept(await request(command));
   }
-  async function sync(force=false){
+  // 開いたままの台帳は通常5分、警告が切り替わる直前だけ1分間隔で確認する。
+  // 表示中の一覧や入力を勝手に作り直さないよう、編集中・裏画面では自動更新を見送る。
+  function editingLedger(){
+    return document.hidden||modal.open||document.activeElement?.matches('input,select,textarea');
+  }
+  if(staffPage)setInterval(()=>{
+    if(!db||editingLedger())return;
+    const time=now.slice(11);
+    const near=[['17:55','18:00'],['19:25','19:30'],['19:55','20:00'],['23:55','24:00']]
+      .some(([start,end])=>time>=start&&time<end);
+    if(Date.now()-lastRead>=(near?1:5)*60000)void sync(true,true);
+  },15000);
+  async function sync(force=false,automatic=false){
     if(!db||stopped||busy||refreshing||(!force&&Date.now()-lastRead<refreshAfterMs))return;
     const version=generation;
     refreshing=true;status();
     try{
       const out=await request(null,version);
-      if(version!==generation||stopped)return;
+      if(version!==generation||stopped||(automatic&&editingLedger()))return;
       const previous=db;
       accept(out);
       if(!staffPage&&page==='shop')refreshCart(previous);
@@ -373,6 +385,27 @@ function approvalPreview(days,{live,request}){
   return {current,next:current-replaced+count(request)};
 }
 
+// 承認確認を開いたときだけ商品名ごとに味を合算する。確定済みの旧明細を先に戻してから希望分を足す。
+// 受取日が変わる場合は、元の日に減る数量と変更先で増える数量を分けて計算する。
+function productionPreview(orders,{request,live}){
+  const days=live&&live.day!==request.day?[request.day,live.day]:[request.day];
+  return days.map(day=>{
+    const products=new Map();
+    function add(v,key){
+      if(v?.day!==day)return;
+      for(const {item,qty} of v.lines){
+        if(!products.has(item))products.set(item,{item,current:0,previous:0,requested:0});
+        products.get(item)[key]+=qty;
+      }
+    }
+    for(const o of orders)add(o.live,'current');
+    add(live,'previous');
+    add(request,'requested');
+    const rows=Array.from(products.values(),r=>({...r,next:r.current-r.previous+r.requested}));
+    return {day,rows};
+  });
+}
+
 // 日別画面と印刷で共用。引渡済みの品も製造数に残し、未引渡数だけを減らす。
 function sheet(orders,day){
   const tickets=[],pending=[],moving=[],rows=new Map();
@@ -421,12 +454,44 @@ function ledgerCounts(){
   if(!countsByOrders.has(db.orders))countsByOrders.set(db.orders,dailyCounts(db.orders));
   return countsByOrders.get(db.orders);
 }
+// 回答期限は受取日より前に来る。カレンダーで今日を開いたままでも、その先の受取分を見落とさない。
+function reviewStage(o){
+  const by=answerBy(o);
+  if(now>=by)return 'missed';
+  if(now.slice(0,10)!==by.slice(0,10))return 'later';
+  return now.slice(11)>='19:30'?'soon':'today';
+}
+function reviewBanner(waiting){
+  if(!waiting.length)return '';
+  const groups={missed:[],soon:[],today:[],later:[]};
+  for(const o of waiting)groups[reviewStage(o)].push(o);
+  const labels={missed:'承認漏れ・要対応',soon:'まもなく期限　本日20時まで',today:'本日20時まで',later:'未回答'};
+  return '<aside class="reviews" aria-label="回答期限" aria-live="polite">'+Object.entries(groups).map(([stage,orders])=>{
+    if(!orders.length)return '';
+    const buttons=orders.sort((a,b)=>answerBy(a).localeCompare(answerBy(b))).map(o=>
+      button('openReview','予約 '+esc(o.id),'link',o.id)).join('');
+    return `<div class="review-row ${stage}"><b>${labels[stage]}　${orders.length}件</b><div class="row">${buttons}</div></div>`;
+  }).join('')+'</aside>';
+}
+// 同日変更では旧数量を引いてから新数量を足す。別日への変更では両方の受取日を表示する。
+function productionTables(o){
+  return productionPreview(db.orders,o).map(({day:date,rows})=>{
+    const keys=o.live?['current','previous','requested','next']:['current','requested','next'];
+    const labels={current:'確定済み',previous:'差引分',requested:'今回分',next:'承認後'};
+    const cells=row=>keys.map(k=>'<td>'+row[k]+'</td>').join('');
+    const totals=Object.fromEntries(keys.map(k=>[k,rows.reduce((n,r)=>n+r[k],0)]));
+    return `<section class="forecast"><h3>${dateText(date)}の製造見込み（個）</h3>
+      <table class="table"><thead><tr><th>商品</th>${keys.map(k=>'<th>'+labels[k]+'</th>').join('')}</tr></thead>
+      <tbody>${rows.map(r=>'<tr><th scope="row">'+esc(r.item)+'</th>'+cells(r)+'</tr>').join('')}</tbody>
+      <tfoot><tr><th scope="row">合計</th>${cells(totals)}</tr></tfoot></table></section>`;
+  }).join('')+(o.live?'<small>確定済みの個数から、このご予約の差引分を引き、今回分を加えています。</small>':'');
+}
 function reviewActions(o){
   const {current,next}=approvalPreview(ledgerCounts(),o);
   const expires=answerBy(o),expired=now>=expires,closed=closedOn(db,o.request.day);
   return `<p class="small">受取ご希望日の製造数　現在 ${current}個　承認後 ${next}個　　回答期限 ${expires.replace('T',' ')}</p>
     ${closed?'<p class="warning">ご希望の受取日は休業日です。別日のご相談をお願いいたします。</p>':''}
-    ${expired?'<p class="warning">回答期限を過ぎております。お客様へご連絡をお願いいたします。</p>':''}<div class="actions">${button('approve','承認する','primary',o.id,expired||closed)}${button('reject','見送る','',o.id)}</div>`;
+    ${expired?'<p class="warning">回答期限を過ぎています。お客様にご連絡のうえ、見送りを記録してください。'+(o.live?'元の確定内容は引き続き有効です。':'')+'</p>':''}<div class="actions">${button('approve','承認する','primary',o.id,expired||closed)}${button('reject','見送る','',o.id)}</div>`;
 }
 function table(headers,rows){
   return `<table class="table"><thead><tr>${headers.map(t=>'<th>'+esc(t)+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table>`;
@@ -576,6 +641,7 @@ function alertsPage(){
   const notice=remote?(db.notify?'':'現在、LINE通知は停止中です。'):'試作版では送信いたしません。';
   return `<h2>リマインド予定</h2><p>ご予約が確定したお客様への、受取前日と当日のご案内です。${notice}</p>
     ${table(['予定日','区分','番号','受取予定'],upcoming)}
+    <p class="small">従業員LINEの設定時は、回答期限当日の18時と19時30分に未回答分をまとめてお知らせします。</p>
     ${remote?deliveryList():''}
     <h2>操作履歴</h2>${table([remote?'操作日時':'試験日時','対象','操作'],events)}`;
 }
@@ -609,11 +675,12 @@ function adminPage(){
       <div id="matching-orders">${matchingRecords(list)}</div>`;
   }
   return `<div class="hero"><div class="kicker">TLH COMMERCE　　SUSUKINO</div><h1>予約台帳</h1></div>
+  ${reviewBanner(waiting)}
   <div class="tabs">${nav([['day','カレンダー'],['all','全予約'+(waiting.length?'（未回答 '+waiting.length+'）':'')],['menu','商品設定'],['alerts','通知予定・履歴']],tab,'tab')}</div>
   ${tab==='day'?panel:`<section class="stack catalog">${panel}</section>`}`;
 }
 function deliveryList(){
-  const kind={eve:'前日',today:'当日',apply:'新規',modify:'変更',cancel:'取消',approve:'確定',declined:'変更見送り',reject:'見送り',withdraw:'変更撤回'};
+  const kind={reviewClose:'未回答 18時',reviewFinal:'未回答 19時30分',eve:'前日',today:'当日',apply:'新規',modify:'変更',cancel:'取消',approve:'確定',declined:'変更見送り',reject:'見送り',withdraw:'変更撤回'};
   const states={pending:'送信待ち',expired:'期限経過',failed:'送信失敗'};
   return '<h2>LINE通知の確認</h2>'+table(['番号','宛先','内容','状況'],db.delivery.map(j=>[j.number,j.audience==='store'?'店舗':'お客様',kind[j.kind],states[j.state]]));
 }
@@ -683,6 +750,11 @@ function previewContact(o){
   $('prompt').dataset.template=template;
 }
 function ledgerAction(op,id){
+  if(op==='openReview'){
+    orderSearch='#'+id;tab='all';render();
+    $('matching-orders').scrollIntoView({block:'start'});
+    void remote?.sync();return;
+  }
   if(op==='tab'){orderSearch='';tab=id;render(true);void remote?.sync();return}
   if(op==='pickDay'){selectDay(id);void remote?.sync();return}
   if(op==='month'){
@@ -702,7 +774,7 @@ function ledgerAction(op,id){
   if(op==='approve'){
     const changed=o.request.lines.some(l=>!sameFood(l.food,db.menu.find(p=>p.sku===l.sku)?.food));
     const warning=changed?'<p class="warning">お申し込み後に商品情報が変更されています。ご予約時の表示と実際にご用意する商品をご確認ください。</p>':'';
-    return confirmCommand(cmd,'予約 '+id+' の承認',warning+details(o.request)+'<p>仕込み日と保管場所をご確認ください。承認後、製造予定に反映されます。</p>','承認して確定');
+    return confirmCommand({...cmd,version:db.seq},'予約 '+id+' の承認',warning+details(o.request)+productionTables(o)+'<p>仕込み日と保管場所をご確認ください。承認後、製造予定に反映されます。</p>','承認して確定');
   }
   if(op==='reject')return confirmCommand(cmd,'申請の見送り',`<p>${o.live?'当初のご予約は引き続き有効です。':'こちらのお申し込みは製造予定に含まれません。'}</p><label>理由（店舗用）<input id="reason" maxlength="100" placeholder="例　保管場所の不足"></label>`,'見送りを確定');
   if(op==='handoff')return confirmCommand(cmd,'お渡しの確認','<label>お客様の予約番号<input id="number" inputmode="numeric"></label><label>お客様のお名前<input id="checkName"></label><p>お会計をお済ませのうえ、お渡しを記録してください。</p>','お渡しを記録する');
@@ -798,7 +870,7 @@ function record(o,admin=false){
   }else if(!admin&&v){
     acts=`<div class="actions">${!o.closed&&now<deadline(o)?button('edit','ご予約の変更','',o.id)+button('cancel','ご予約の取り消し','danger link',o.id):''}${button('again','同じお菓子を選ぶ','link',o.id)}</div>`;
   }
-  return `<article class="record"><div class="between"><h3>予約番号　${o.id}${admin?'　<small>第'+o.rev+'版</small>':''}</h3><span class="tag ${o.closed?'done':o.request?'wait':''}">${admin?label(o):guestStatus(o)}</span></div>
+  return `<article class="record"><div class="between"><h3>予約番号　${o.id}${admin?'　<small>第'+o.rev+'版</small>':''}</h3><span class="tag ${o.closed?'done':o.request?'wait':''}">${admin?(o.request&&reviewStage(o)==='missed'?'承認漏れ・要対応':label(o)):guestStatus(o)}</span></div>
   ${!admin&&o.closed==='見送り'?'<p>申し訳ございません。今回はご希望に沿うことができませんでした。</p>':''}
   ${!admin&&o.closed==='再販売へ移行'?'<p>お取り置きの期限を過ぎましたので、ご予約をキャンセル扱いとさせていただきました。<br>ご用意した商品は、店頭での販売に切り替えました。</p>':''}
   ${o.live?details(o.live):''}${!admin&&inStock(o)?pickupNotice(o.live,true):''}
