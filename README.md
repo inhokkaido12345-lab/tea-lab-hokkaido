@@ -1511,4 +1511,4 @@ PC・スマートフォン・ホーム画面起動・LINE内で共通の手順�
 | [在庫管理](software/inventory/) | software/worktime/inventory/auth/return/ |
 | [TLH Account](account/) | software/worktime/inventory/auth/account-return/ |
 
-アカウントの画面を変えたら `node scripts/sync-account-assets.mjs` の後に `node scripts/sync-account-line-return.mjs` を実行する。在庫の再配布では入口と復帰先の両方で同じ版の `employee-login-same-tab.js`、`employee-transport-same-tab.js`、`app-same-tab.js` を使う。旧 `employee-login.js` を直接読み込むと別窓が再発する。配布前に qa/inventory-line-router-visual.mjs と qa/account-line-return-ci.mjs で複数の表示環境を試験する。端末内でのアプリ切替は実機でも確認する。
+アカウントの画面を変えたら `node scripts/sync-account-assets.mjs` の後に `node scripts/sync-account-line-return.mjs` を実行する。在庫の再配布では入口と復帰先の両方で同じ版の `employee-login-same-tab.js`、`employee-transport-same-tab.js`、`app-same-tab.js` を使う。予約台帳とTLH Accountでは、店舗の共用PCでログインを押すたびにLINEで本人確認する。LINE内で認証済みなら自動で進む。旧 `employee-login.js` を直接読み込むと別窓が再発する。配布前に qa/inventory-line-router-visual.mjs と qa/account-line-return-ci.mjs で複数の表示環境を試験する。端末内でのアプリ切替は実機でも確認する。

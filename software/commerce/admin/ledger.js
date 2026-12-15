@@ -300,12 +300,16 @@ const commerceConnection=(()=>{
     if(location.pathname!==callback)throw Error();
     const intent=JSON.parse(sessionStorage.getItem(intentKey));
     const params=new URLSearchParams(location.search);
-    if(!intent?.id||intent.id!==params.get('request')||!(Date.now()-intent.at<600000)||params.has('error'))throw Error();
+    if(!intent?.id||params.getAll('request').length!==1||intent.id!==params.get('request')||
+      !Number.isSafeInteger(intent.at)||intent.at>Date.now()||Date.now()-intent.at>=600000||params.has('error'))throw Error();
     await liff.init({liffId:document.documentElement.dataset.liff});
-    if(!liff.isLoggedIn()){
+    // 店舗PCで直前の利用者の証明をそのまま採用しない。LINE内の自動認証は維持する。
+    const cached=liff.isLoggedIn(),external=!liff.isInClient();
+    if(!cached||(!intent.sent&&external)){
       // 認証を拒否・中断したときに再転送を繰り返さない。
-      if(intent.sent||liff.isInClient())throw Error();
+      if(intent.sent||!external)throw Error();
       sessionStorage.setItem(intentKey,JSON.stringify({...intent,sent:true}));
+      if(cached)liff.logout();
       liff.login({redirectUri:location.origin+callback+'?request='+encodeURIComponent(intent.id)});
       return false;
     }
