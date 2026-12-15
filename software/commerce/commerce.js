@@ -11,7 +11,7 @@ async function commercePost(url,role,proof,command){
     const frame=document.createElement('iframe'),form=document.createElement('form');
     frame.name='reservation_'+nonce;frame.hidden=true;frame.referrerPolicy='no-referrer';
     form.target=frame.name;form.method='post';form.action=url;form.hidden=true;
-    for(const [name,value] of Object.entries({nonce,responseKey,role,proof,command:JSON.stringify(command)})){
+    for(const [name,value] of Object.entries({nonce,responseKey,role,proof,mode:rehearsal?'test':'live',command:JSON.stringify(command)})){
       const field=document.createElement('input');
       field.type='hidden';field.name=name;field.value=value;form.append(field);
     }
@@ -177,11 +177,23 @@ const commerceConnection=(()=>{
         new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error()),20000)})]);
     }finally{clearTimeout(timer)}
   }
-  let stopped=false;
+  let stopped=false,expireTimer,deadlineMs=Infinity;
+  // 長時間開いた画面のための上限。ブラウザのタイマーは約24.8日を超えると桁あふれする。
+  function checkPrivacy(){
+    clearTimeout(expireTimer);
+    if(stopped||deadlineMs===Infinity)return;
+    const left=deadlineMs-Date.now();
+    if(left<=0){generation++;halt('ご予約の表示期限を迎えました。最新の内容を読み込んでください。');return}
+    expireTimer=setTimeout(checkPrivacy,Math.min(left,86400000));
+  }
+  document.addEventListener('visibilitychange',checkPrivacy);
+  window.addEventListener('focus',checkPrivacy);
+  window.addEventListener('beforeprint',checkPrivacy);
   function halt(message){
     stopped=true;
     modal.close();modal.replaceChildren();$('paper').replaceChildren();$('toast').hidden=true;
-    db=null;command=null;draft=null;
+    db=null;command=null;draft=null;editing=null;
+    if(staffPage)orderSearch='';
     mainView.innerHTML='<main class="wrap stack hero"><h1>The TEA</h1><p role="alert"></p><button type="button">再読み込み</button></main>';
     mainView.querySelector('p').textContent=message;
     mainView.querySelector('button').onclick=()=>staffPage&&gas?location.replace(entry):location.reload();
@@ -191,6 +203,7 @@ const commerceConnection=(()=>{
     const proof=staffPage?liff.getIDToken():liff.getAccessToken();
     if(!proof){halt('LINEでの本人確認が必要です。');throw Error('本人確認が必要です。')}
     let response;
+    const started=Date.now();
     try{
       response=gas?await commercePost(gas,staffPage?'store':'customer',proof,command):await fetch(staffPage?'/api/store':'/api/customer',{
         method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+proof},
@@ -199,6 +212,7 @@ const commerceConnection=(()=>{
     }catch{
       throw Error('通信を確認できませんでした。内容を変えずにもう一度お試しください。');
     }
+    if(stopped)throw Error('再読み込みをお願いいたします。');
     if(version!==generation)return; // より新しい書込・印刷で不要になった読取
     if(response.status===409){
       // 入力中に休業日や商品が変わった場合、確認画面から戻ってすぐ再取得できるようにする。
@@ -212,6 +226,8 @@ const commerceConnection=(()=>{
       halt(message);throw Error(message);
     }
     const out=await response.json();
+    // サーバーの残り時間から往復通信にかかった時間も差し引く。
+    out.deadline=out.db.expiresIn==null?Infinity:started+out.db.expiresIn;
     if(stopped)throw Error('再読み込みをお願いいたします。');
     return out;
   }
@@ -228,13 +244,16 @@ const commerceConnection=(()=>{
     }
     const guestSync=$('guest-sync');
     if(guestSync&&db){
-      guestSync.hidden=page==='shop'&&db.friend&&!refreshing&&!failed&&!needsRefresh&&!!draft?.day&&!closedOn(db,draft.day);
+      guestSync.hidden=page==='shop'&&db.accepting!==false&&db.friend&&!refreshing&&!failed&&!needsRefresh&&!!draft?.day&&!closedOn(db,draft.day);
       guestSync.disabled=refreshing;
       guestSync.setAttribute('aria-busy',String(refreshing));
       guestSync.textContent=refreshing?'更新中':failed?'再度更新する':'更新する';
     }
   }
   function accept(out){
+    deadlineMs=out.deadline;
+    checkPrivacy();
+    if(stopped)throw Error('表示期限を迎えました。');
     if(rehearsal&&!staffPage&&!out.db.testPhone){
       halt('試験用のお電話番号を確認できませんでした。再読み込みをお願いいたします。');
       throw Error('試験環境をご確認ください。');
@@ -423,6 +442,7 @@ function shopPage(){
   const v={lines:selection()};
   const menu=menuForDay();
   return `${guestHeading(editing?'ご予約の変更':'焼き菓子のご予約')}
+  <p id="intake-warning" class="notice" role="status" ${db.accepting===false?'':'hidden'}>ただいま新規のご予約と変更のお申し込みを休止しております。お申し込み済みのご予約は「ご予約一覧」よりご確認いただけます。</p>
   <p id="friend-warning" class="warning" ${remote&&!db.friend?'':'hidden'}>ご予約の際は、当店の公式LINEを友だちに追加し、画面を更新してください。</p>
   <form id="cart" class="layout"><section><div class="pickup">
   <label>お受け取り日${pickupPicker()}</label>
@@ -438,7 +458,7 @@ function shopPage(){
   <div><label for="note">ご要望（任意）</label>
   <textarea id="note" aria-describedby="noteHelp" rows="2" maxlength="160" placeholder="お飲み物のご希望など">${esc(draft.note)}</textarea>
   <small id="noteHelp">お飲み物の代金は別途頂戴いたします。${remote?'<br>お電話番号やご住所、病歴などのご記入はお控えください。アレルギーについては、ご注文前に店舗へお電話でご相談ください。':''}</small></div>
-  <button class="primary full" id="review" ${menu.available&&(!remote||db.friend)?'':'disabled'}>ご予約内容を確認する</button>
+  <button class="primary full" id="review" ${db.accepting!==false&&menu.available&&(!remote||db.friend)?'':'disabled'}>${db.accepting===false?'ただいま受付を休止しております':'ご予約内容を確認する'}</button>
   ${editing?button('discard','変更せずに戻る','link'):''}<small>ご予約は当店の承認後に確定いたします。<br>お支払いは店頭でお願いいたします。</small></aside></form>`;
 }
 // 通信の完了時にフォーム全体を描き直すと、かな漢字変換や日付選択が中断する。
@@ -447,10 +467,12 @@ function refreshCart(previous){
   const menuChanged=JSON.stringify(previous.menu)!==JSON.stringify(db.menu);
   const datesChanged=JSON.stringify(previous.closures)!==JSON.stringify(db.closures)||
     earliestPickup(previous.now)!==earliestPickup(now)||previous.now.slice(0,10)!==now.slice(0,10);
-  if(!menuChanged&&!datesChanged&&previous.friend===db.friend)return;
+  if(!menuChanged&&!datesChanged&&previous.friend===db.friend&&previous.accepting===db.accepting)return;
   const menu=menuForDay();
   $('friend-warning').hidden=db.friend;
-  $('review').disabled=!db.friend||!menu.available;
+  $('intake-warning').hidden=db.accepting!==false;
+  $('review').textContent=db.accepting===false?'ただいま受付を休止しております':'ご予約内容を確認する';
+  $('review').disabled=db.accepting===false||!db.friend||!menu.available;
   // 更新の途中で選択済みの受取日が休業になっても、別日に勝手に移さない。
   if(datesChanged){
     $('pick').outerHTML=pickupPicker();
@@ -538,6 +560,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('submit',e=>{
   if(e.target.id!=='cart')return;
+  if(db.accepting===false){toast('ただいま受付を休止しております。');return}
   try{
     try{phoneNumber($('phone').value,db.testPhone)}
     catch(error){$('phone').setCustomValidity(error.message);$('phone').reportValidity();return}
@@ -608,9 +631,11 @@ function record(o,admin=false){
   if(admin&&o.request){
     acts=reviewActions(o);
   }else if(admin&&inStock(o)){
-    acts=`<p class="small">お取り置き期限　${pickupLimit(v).slice(11)}</p><div class="actions">${button('handoff','お渡しの確認','',o.id,now.slice(0,10)!==v.day)}${button('release','店頭販売へ','danger',o.id,!late(v,now))}</div>`;
+    const correction=db.canOpen!==undefined&&now.slice(0,10)>v.day;
+    acts=`<p class="small">お取り置き期限　${pickupLimit(v).slice(11)}</p><div class="actions">${correction?button('openCorrection','お渡し記録の訂正','',o.id):button('handoff','お渡しの確認','',o.id,now.slice(0,10)!==v.day)}${button('release','店頭販売へ','danger',o.id,!late(v,now))}</div>`;
   }else if(!admin&&v){
-    acts=`<div class="actions">${!o.closed&&now<deadline(o)?button('edit','ご予約の変更','',o.id)+button('cancel','ご予約の取り消し','danger link',o.id):''}${button('again','同じお菓子を選ぶ','link',o.id)}</div>`;
+    const paused=db.accepting===false;
+    acts=`<div class="actions">${!o.closed&&now<deadline(o)?(paused?'':button('edit','ご予約の変更','',o.id))+button('cancel','ご予約の取り消し','danger link',o.id):''}${paused?'':button('again','同じお菓子を選ぶ','link',o.id)}</div>`;
   }
   return `<article class="record"><div class="between"><h3>予約番号　${o.id}${admin?'　<small>第'+o.rev+'版</small>':''}</h3><span class="tag ${o.closed?'done':o.request?'wait':''}">${admin?(o.request&&reviewStage(o)==='missed'?'承認漏れ・要対応':label(o)):guestStatus(o)}</span></div>
   ${!admin&&o.closed==='見送り'?'<p>申し訳ございません。今回はご希望に沿うことができませんでした。</p>':''}
@@ -659,6 +684,7 @@ async function execute(){
     day=db.orders.find(o=>o.id===c.id).live.day;month=day.slice(0,7);
   }
   save();modal.close();render(true);
+  if(c.op==='setIntake'){toast(c.open?'予約受付を再開しました。':'予約受付を停止しました。');return}
   const messages={
     contact:'LINEの送信を受け付けました。履歴で状況をご確認ください。',
     setClosure:c.closed?'休業日を設定しました。':'休業日を解除しました。',

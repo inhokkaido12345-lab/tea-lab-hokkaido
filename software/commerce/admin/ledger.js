@@ -11,7 +11,7 @@ async function commercePost(url,role,proof,command){
     const frame=document.createElement('iframe'),form=document.createElement('form');
     frame.name='reservation_'+nonce;frame.hidden=true;frame.referrerPolicy='no-referrer';
     form.target=frame.name;form.method='post';form.action=url;form.hidden=true;
-    for(const [name,value] of Object.entries({nonce,responseKey,role,proof,command:JSON.stringify(command)})){
+    for(const [name,value] of Object.entries({nonce,responseKey,role,proof,mode:rehearsal?'test':'live',command:JSON.stringify(command)})){
       const field=document.createElement('input');
       field.type='hidden';field.name=name;field.value=value;form.append(field);
     }
@@ -177,11 +177,23 @@ const commerceConnection=(()=>{
         new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error()),20000)})]);
     }finally{clearTimeout(timer)}
   }
-  let stopped=false;
+  let stopped=false,expireTimer,deadlineMs=Infinity;
+  // 長時間開いた画面のための上限。ブラウザのタイマーは約24.8日を超えると桁あふれする。
+  function checkPrivacy(){
+    clearTimeout(expireTimer);
+    if(stopped||deadlineMs===Infinity)return;
+    const left=deadlineMs-Date.now();
+    if(left<=0){generation++;halt('ご予約の表示期限を迎えました。最新の内容を読み込んでください。');return}
+    expireTimer=setTimeout(checkPrivacy,Math.min(left,86400000));
+  }
+  document.addEventListener('visibilitychange',checkPrivacy);
+  window.addEventListener('focus',checkPrivacy);
+  window.addEventListener('beforeprint',checkPrivacy);
   function halt(message){
     stopped=true;
     modal.close();modal.replaceChildren();$('paper').replaceChildren();$('toast').hidden=true;
-    db=null;command=null;draft=null;
+    db=null;command=null;draft=null;editing=null;
+    if(staffPage)orderSearch='';
     mainView.innerHTML='<main class="wrap stack hero"><h1>The TEA</h1><p role="alert"></p><button type="button">再読み込み</button></main>';
     mainView.querySelector('p').textContent=message;
     mainView.querySelector('button').onclick=()=>staffPage&&gas?location.replace(entry):location.reload();
@@ -191,6 +203,7 @@ const commerceConnection=(()=>{
     const proof=staffPage?liff.getIDToken():liff.getAccessToken();
     if(!proof){halt('LINEでの本人確認が必要です。');throw Error('本人確認が必要です。')}
     let response;
+    const started=Date.now();
     try{
       response=gas?await commercePost(gas,staffPage?'store':'customer',proof,command):await fetch(staffPage?'/api/store':'/api/customer',{
         method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+proof},
@@ -199,6 +212,7 @@ const commerceConnection=(()=>{
     }catch{
       throw Error('通信を確認できませんでした。内容を変えずにもう一度お試しください。');
     }
+    if(stopped)throw Error('再読み込みをお願いいたします。');
     if(version!==generation)return; // より新しい書込・印刷で不要になった読取
     if(response.status===409){
       // 入力中に休業日や商品が変わった場合、確認画面から戻ってすぐ再取得できるようにする。
@@ -212,6 +226,8 @@ const commerceConnection=(()=>{
       halt(message);throw Error(message);
     }
     const out=await response.json();
+    // サーバーの残り時間から往復通信にかかった時間も差し引く。
+    out.deadline=out.db.expiresIn==null?Infinity:started+out.db.expiresIn;
     if(stopped)throw Error('再読み込みをお願いいたします。');
     return out;
   }
@@ -228,13 +244,16 @@ const commerceConnection=(()=>{
     }
     const guestSync=$('guest-sync');
     if(guestSync&&db){
-      guestSync.hidden=page==='shop'&&db.friend&&!refreshing&&!failed&&!needsRefresh&&!!draft?.day&&!closedOn(db,draft.day);
+      guestSync.hidden=page==='shop'&&db.accepting!==false&&db.friend&&!refreshing&&!failed&&!needsRefresh&&!!draft?.day&&!closedOn(db,draft.day);
       guestSync.disabled=refreshing;
       guestSync.setAttribute('aria-busy',String(refreshing));
       guestSync.textContent=refreshing?'更新中':failed?'再度更新する':'更新する';
     }
   }
   function accept(out){
+    deadlineMs=out.deadline;
+    checkPrivacy();
+    if(stopped)throw Error('表示期限を迎えました。');
     if(rehearsal&&!staffPage&&!out.db.testPhone){
       halt('試験用のお電話番号を確認できませんでした。再読み込みをお願いいたします。');
       throw Error('試験環境をご確認ください。');
@@ -643,10 +662,12 @@ function alertsPage(){
   const names={approve:'承認',apply:'申請',reject:'見送り',cancel:'取消',handoff:'引渡',release:'店頭販売へ切替',addItem:'商品追加',addFlavor:'味の追加',removeItem:'商品削除',removeFlavor:'味の削除',restore:'復元',product:'商品設定',modify:'変更申請',withdraw:'変更撤回'};
   const upcoming=reminders(db.orders).filter(x=>x.day>=now.slice(0,10)).map(x=>[x.day,x.kind,x.id,x.pickup]);
   names.contact='LINE個別連絡';
+  names.setIntake='受付状況の変更';
   names.setClosure='休業日設定の変更';
   const events=db.events.slice().reverse().map(e=>[e.at.replace('T',' '),e.id,names[e.op]]);
   const notice=remote?(db.notify?'':'通常のLINE配信は停止中です。'):'試作版では送信いたしません。';
-  return `<h2>リマインド予定</h2><p>ご予約が確定したお客様への、受取前日と当日のご案内です。${notice}</p>
+  return `${db.expiredCount!==undefined?'<p class="small">終了後90日を経過した非表示の予約　'+db.expiredCount+'件（台帳に残っている分）</p>':''}
+    <h2>リマインド予定</h2><p>ご予約が確定したお客様への、受取前日と当日のご案内です。${notice}</p>
     ${table(['予定日','区分','番号','受取予定'],upcoming)}
     <p class="small">従業員LINEの設定時は、回答期限当日の18時と19時30分に未回答分をまとめてお知らせします。</p>
     ${remote?deliveryList():''}
@@ -672,6 +693,7 @@ function orderedRecords(waiting){
 }
 function adminPage(){
   const waiting=db.orders.filter(o=>o.request);
+  const overdue=db.canOpen===undefined?[]:db.orders.filter(o=>!o.request&&inStock(o)&&o.live.day<now.slice(0,10));
   let panel;
   if(tab==='day')panel=`<section id="calendar" class="stack">${calendar()}</section><section id="daily">${dailyLedger()}</section>`;
   else if(tab==='menu')panel=catalogPage();
@@ -685,6 +707,9 @@ function adminPage(){
   ${db.flow&&(db.flow.active||tab==='alerts')?'<p class="notice" role="status">本人限定の通知試験　'+
     (db.flow.active?'実施中':'終了')+(db.flow.number?'　予約 '+esc(db.flow.number):'')+
     '　LINE受付済み '+db.flow.accepted+'件（最大7件）<br>従業員用も試験担当者だけに届きます。グループには送信しません。</p>':''}
+  ${db.canOpen===undefined?'':`<div class="between"><strong class="${db.accepting?'':'warning'}">${db.frozen?'保守中・更新停止':db.accepting?'予約受付中':'予約受付停止中'}</strong>
+    ${button('setIntake',db.accepting?'受付を停止':'受付を再開','', '',!db.canOpen)}</div>`}
+  ${overdue.length?`<p class="warning">お渡し記録の確認が必要です　${overdue.map(o=>button('openReview','予約 '+o.id,'link',o.id)).join('')}</p>`:''}
   ${reviewBanner(waiting)}
   <div class="tabs">${nav([['day','カレンダー'],['all','全予約'+(waiting.length?'（未回答 '+waiting.length+'）':'')],['menu','商品設定'],['alerts','通知予定・履歴']],tab,'tab')}</div>
   ${tab==='day'?panel:`<section class="stack catalog">${panel}</section>`}`;
@@ -764,6 +789,11 @@ function previewContact(o){
   $('prompt').dataset.template=template;
 }
 function ledgerAction(op,id){
+  if(op==='setIntake'){
+    const open=!db.accepting;
+    return confirmCommand({op,open,version:db.seq},open?'ご予約の受付を再開':'ご予約の受付を停止',
+      '<p>'+(open?'新規のご予約と変更のお申し込みを再開します。':'新規のご予約と変更のお申し込みを停止します。既存分の承認・お渡し、期限内の取り消しと変更の取り下げは引き続き可能です。')+'</p><p>LINEの配信設定は変更されません。</p>',open?'受付を再開する':'受付を停止する');
+  }
   if(op==='openReview'){
     orderSearch='#'+id;tab='all';render();
     $('matching-orders').scrollIntoView({block:'start'});
@@ -785,6 +815,11 @@ function ledgerAction(op,id){
   if(op==='previewContact')return previewContact(o);
   if(op==='editContact')return composeContact(o,command.text,Number($('prompt').dataset.template));
   const cmd={op,id,rev:o.rev};
+  if(op==='openCorrection')return confirmCommand({...cmd,op:'handoff'},'お渡し記録の訂正',
+    `<p>${o.live.day}にお渡し済みの場合に限り、記録を訂正します。実際の時刻が不明な場合は保留してください。</p>
+    <label>予約番号<input id="number" inputmode="numeric" required></label><label>お名前<input id="checkName" required></label>
+    <label>実際のお渡し時刻<input id="handedAt" type="time" required></label>
+    <label>確認の根拠<select id="basis" required><option value="">お選びください</option><option>POS</option><option>伝票</option><option>担当者確認</option></select></label>`,'お渡し済みと記録する');
   if(op==='approve'){
     const changed=o.request.lines.some(l=>!sameFood(l.food,db.menu.find(p=>p.sku===l.sku)?.food));
     const warning=changed?'<p class="warning">お申し込み後に商品情報が変更されています。ご予約時の表示と実際にご用意する商品をご確認ください。</p>':'';
@@ -799,6 +834,10 @@ function ledgerAction(op,id){
 function readStaffFields(c){
   if(c.op==='reject')c.reason=$('reason').value;
   if(c.op==='handoff'){c.alias=$('checkName').value;c.number=$('number').value;}
+  if(c.op==='handoff'&&$('handedAt')){
+    if(!$('prompt').reportValidity())return false;
+    c.handedAt=db.orders.find(o=>o.id===c.id).live.day+'T'+$('handedAt').value;c.basis=$('basis').value;
+  }
   if(c.op==='release')c.checked=$('checked').checked;
   if(['product','addItem','addFlavor'].includes(c.op)){
     if(!$('prompt').reportValidity())return false;
@@ -881,9 +920,11 @@ function record(o,admin=false){
   if(admin&&o.request){
     acts=reviewActions(o);
   }else if(admin&&inStock(o)){
-    acts=`<p class="small">お取り置き期限　${pickupLimit(v).slice(11)}</p><div class="actions">${button('handoff','お渡しの確認','',o.id,now.slice(0,10)!==v.day)}${button('release','店頭販売へ','danger',o.id,!late(v,now))}</div>`;
+    const correction=db.canOpen!==undefined&&now.slice(0,10)>v.day;
+    acts=`<p class="small">お取り置き期限　${pickupLimit(v).slice(11)}</p><div class="actions">${correction?button('openCorrection','お渡し記録の訂正','',o.id):button('handoff','お渡しの確認','',o.id,now.slice(0,10)!==v.day)}${button('release','店頭販売へ','danger',o.id,!late(v,now))}</div>`;
   }else if(!admin&&v){
-    acts=`<div class="actions">${!o.closed&&now<deadline(o)?button('edit','ご予約の変更','',o.id)+button('cancel','ご予約の取り消し','danger link',o.id):''}${button('again','同じお菓子を選ぶ','link',o.id)}</div>`;
+    const paused=db.accepting===false;
+    acts=`<div class="actions">${!o.closed&&now<deadline(o)?(paused?'':button('edit','ご予約の変更','',o.id))+button('cancel','ご予約の取り消し','danger link',o.id):''}${paused?'':button('again','同じお菓子を選ぶ','link',o.id)}</div>`;
   }
   return `<article class="record"><div class="between"><h3>予約番号　${o.id}${admin?'　<small>第'+o.rev+'版</small>':''}</h3><span class="tag ${o.closed?'done':o.request?'wait':''}">${admin?(o.request&&reviewStage(o)==='missed'?'承認漏れ・要対応':label(o)):guestStatus(o)}</span></div>
   ${!admin&&o.closed==='見送り'?'<p>申し訳ございません。今回はご希望に沿うことができませんでした。</p>':''}
@@ -932,6 +973,7 @@ async function execute(){
     day=db.orders.find(o=>o.id===c.id).live.day;month=day.slice(0,7);
   }
   save();modal.close();render(true);
+  if(c.op==='setIntake'){toast(c.open?'予約受付を再開しました。':'予約受付を停止しました。');return}
   const messages={
     contact:'LINEの送信を受け付けました。履歴で状況をご確認ください。',
     setClosure:c.closed?'休業日を設定しました。':'休業日を解除しました。',
