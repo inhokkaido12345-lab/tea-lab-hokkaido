@@ -1501,6 +1501,8 @@ software/commerce/ はThe TEAのLINEから開く試験画面。店舗用は [予
 
 画面の変更はTLH Commerceのソース側で行う。Node.js 24で `node --test` の後、`node scripts/build-gas.mjs` に予約専用のLIFF IDとウェブアプリURLの順で渡す。生成した dist/site/software/commerce/ と dist/site/software/worktime/commerce/ をそれぞれ同じパスに配置し、Google用コード、店舗許可、台帳と認証情報は含めない。試験用の店舗画面で「予約サーバーの接続を確認」を押すと、ログイン前の要求が拒否されることを確認できる。
 
+お取り置き期限の案内では、期限までに受け取れない場合のキャンセル扱いと、ご用意した商品の店頭販売を二文で伝える。予約画面とLINE通知の文面はTLH Commerceの `src/core.mjs` にある `pickupTerms` から生成する。取り置きは受取予定から1時間。試験中のLINE通知は停止したままにする。
+
 ### 従業員のLINEログイン
 
 PC・スマートフォン・ホーム画面起動・LINE内で共通の手順を使う。従業員用LIFFのURL配下で本人確認した後、同じタブに元のURLを表示する。アプリごとに一時的な乱数を照合し、本人・所属・操作権限は各サービスが確認する。ログインボタンを押しても別窓が開く場合は、古いHTMLや端末別の分岐が戻っていないかを確認する。

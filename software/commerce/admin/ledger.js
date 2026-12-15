@@ -85,6 +85,11 @@ function pickupLimit(v){
   return new Date(start+graceMinutes*60000).toISOString().slice(0,16);
 }
 const late = (v,now) => now>=pickupLimit(v);
+// 「○時まで」に続く2文を予約画面とLINEで共用。取り置きの終了と商品の扱いを分けて伝える。
+const pickupTerms=[
+  'にお受け取りいただけない場合は、ご予約をキャンセル扱いとさせていただきます。',
+  'ご用意した商品は、店頭にて販売いたします。'
+];
 function ensure(ok,msg){if(!ok)throw Error(msg)}
 function name(s,n,required=true){
   ensure(typeof s==='string' && s.trim().length<=n && (!required||s.trim()),'ご入力の内容と文字数をお確かめください。');
@@ -493,7 +498,7 @@ function pickupNotice(v,existing=false){
   if(!valid(v.day)||! /^(1[1-9]:[0-5]\d|20:00)$/.test(v.time))return '';
   const t=pickupLimit(v).slice(11);
   const msg=existing&&late(v,now)?`お取り置きの期限（${t}）を過ぎております。店頭でスタッフにお声がけください。`:
-    `<strong>${t}まで</strong>にお受け取りいただけない場合は、<wbr>店頭にて販売いたします。`;
+    `<strong>${t}まで</strong>${pickupTerms.join('<br>')}`;
   return `<p class="notice">${msg}</p>`;
 }
 function shopPage(){
@@ -519,7 +524,7 @@ function shopPage(){
 }
 // 店舗用の記録と表示を分け、過去の予約もお客様向けの言葉で案内する。
 function guestStatus(o){
-  if(o.closed)return ({'取消済み':'お取り消し済み','引渡済み':'お渡し済み','見送り':'ご予約を承れませんでした','再販売へ移行':'お取り置き終了'})[o.closed]||label(o);
+  if(o.closed)return ({'取消済み':'お取り消し済み','引渡済み':'お渡し済み','見送り':'ご予約を承れませんでした','再販売へ移行':'キャンセル扱い'})[o.closed]||label(o);
   return o.request?(o.live?'変更内容を確認中':'お申し込みを確認中'):'ご予約確定';
 }
 function record(o,admin=false){
@@ -536,7 +541,7 @@ function record(o,admin=false){
   }
   return `<article class="record"><div class="between"><h3>予約番号　${o.id}${admin?'　<small>第'+o.rev+'版</small>':''}</h3><span class="tag ${o.closed?'done':o.request?'wait':''}">${admin?label(o):guestStatus(o)}</span></div>
   ${!admin&&o.closed==='見送り'?'<p>申し訳ございません。今回はご希望に沿うことができませんでした。</p>':''}
-  ${!admin&&o.closed==='再販売へ移行'?'<p>お取り置きの期限を過ぎましたので、店頭での販売に切り替えました。</p>':''}
+  ${!admin&&o.closed==='再販売へ移行'?'<p>お取り置きの期限を過ぎましたので、ご予約をキャンセル扱いとさせていただきました。<br>ご用意した商品は、店頭での販売に切り替えました。</p>':''}
   ${o.live?details(o.live):''}${!admin&&inStock(o)?pickupNotice(o.live,true):''}
   ${o.archive?`<p>${dateText(o.archive.day)}　${o.archive.time}　${esc(o.archive.alias)} 様</p>${lines(o.archive,false)}`:''}
   ${!admin&&o.live&&o.request&&now<deadline(o)?button('withdraw','変更のみ取り下げる','link',o.id):''}

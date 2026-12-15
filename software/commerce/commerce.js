@@ -85,6 +85,11 @@ function pickupLimit(v){
   return new Date(start+graceMinutes*60000).toISOString().slice(0,16);
 }
 const late = (v,now) => now>=pickupLimit(v);
+// 「○時まで」に続く2文を予約画面とLINEで共用。取り置きの終了と商品の扱いを分けて伝える。
+const pickupTerms=[
+  'にお受け取りいただけない場合は、ご予約をキャンセル扱いとさせていただきます。',
+  'ご用意した商品は、店頭にて販売いたします。'
+];
 function ensure(ok,msg){if(!ok)throw Error(msg)}
 function name(s,n,required=true){
   ensure(typeof s==='string' && s.trim().length<=n && (!required||s.trim()),'ご入力の内容と文字数をお確かめください。');
@@ -277,7 +282,47 @@ function examples(){
 const commerceConnection=(()=>{
   const staffPage=document.documentElement.dataset.role==='store';
   const gas=document.documentElement.dataset.gas;
-  const popup=staffPage&&gas;
+  const entry='/software/commerce/admin/',callback='/software/worktime/commerce/';
+  const intentKey='tlh-commerce.login';
+  // 在庫と同じ従業員用LIFFの配下で本人確認し、このタブ内で台帳を起動する。
+  // sessionStorageはタブごと。行き帰りを照合する乱数と時刻だけを残し、証明や注文は書かない。
+  async function staffLogin(){
+    if(window!==window.top||location.origin!=='https://tealabhokkaido.com')throw Error();
+    if([entry,entry+'index.html'].includes(location.pathname)){
+      mainView.innerHTML='<main class="wrap stack hero"><h1>The TEA　予約台帳</h1><button type="button">TLH Accountでログイン</button></main>';
+      const button=mainView.querySelector('button');
+      if(rehearsal)addConnectionCheck();
+      button.onclick=()=>{
+        button.disabled=true;
+        try{
+          const id=crypto.randomUUID();
+          sessionStorage.setItem(intentKey,JSON.stringify({id,at:Date.now()}));
+          location.replace(callback+'?request='+id);
+        }catch{halt('このタブでログインを開始できませんでした。ブラウザの保存設定をご確認ください。')}
+      };
+      return false;
+    }
+    if(location.pathname!==callback)throw Error();
+    const intent=JSON.parse(sessionStorage.getItem(intentKey));
+    const params=new URLSearchParams(location.search);
+    if(!intent?.id||params.getAll('request').length!==1||intent.id!==params.get('request')||
+      !Number.isSafeInteger(intent.at)||intent.at>Date.now()||Date.now()-intent.at>=600000||params.has('error'))throw Error();
+    await liff.init({liffId:document.documentElement.dataset.liff});
+    // 店舗PCで直前の利用者の証明をそのまま採用しない。LINE内の自動認証は維持する。
+    const cached=liff.isLoggedIn(),external=!liff.isInClient();
+    if(!cached||(!intent.sent&&external)){
+      // 認証を拒否・中断したときに再転送を繰り返さない。
+      if(intent.sent||!external)throw Error();
+      sessionStorage.setItem(intentKey,JSON.stringify({...intent,sent:true}));
+      if(cached)liff.logout();
+      liff.login({redirectUri:location.origin+callback+'?request='+encodeURIComponent(intent.id)});
+      return false;
+    }
+    sessionStorage.removeItem(intentKey);
+    history.replaceState(null,'',entry);
+    mainView.querySelector('p').textContent='TLH Accountの所属と予約管理権限を確認しております。';
+    return true;
+  }
   let stopped=false;
   // 試験中、本人確認の前に配信先の取り違えを切り分ける。証明も注文も送らず、
   // 正しい署名の「認証が必要」だけを正常と扱う。ログイン成功や台帳読取とは区別する。
@@ -300,16 +345,15 @@ const commerceConnection=(()=>{
   }
   function halt(message){
     stopped=true;
-    if(popup)window.TlhInventoryLogin?.clearToken();
     modal.close();modal.replaceChildren();$('paper').replaceChildren();$('toast').hidden=true;
     db=null;command=null;draft=null;
     mainView.innerHTML='<main class="wrap stack hero"><h1>The TEA</h1><p role="alert"></p><button type="button">再読み込み</button></main>';
     mainView.querySelector('p').textContent=message;
-    mainView.querySelector('button').onclick=()=>location.reload();
+    mainView.querySelector('button').onclick=()=>staffPage&&gas?location.replace(entry):location.reload();
   }
-  async function call(command=null){
+  async function request(command){
     if(stopped)throw Error('再読み込みをお願いいたします。');
-    const proof=popup?window.TlhInventoryLogin.getToken():staffPage?liff.getIDToken():liff.getAccessToken();
+    const proof=staffPage?liff.getIDToken():liff.getAccessToken();
     if(!proof){halt('LINEでの本人確認が必要です。');throw Error('本人確認が必要です。')}
     let response;
     try{
@@ -329,22 +373,41 @@ const commerceConnection=(()=>{
     }
     const out=await response.json();
     if(stopped)throw Error('再読み込みをお願いいたします。');
-    db=out.db;now=db.now;
     return out;
+  }
+  // 画面の切替は直前の認可済み応答で行う。書込・印刷は毎回サーバーへ問い合わせる。
+  let generation=0,lastRead=0,refreshing=false,failed=false;
+  function status(){
+    const label=$('ledger-status');
+    if(label&&db)label.textContent=(refreshing?'更新中　':failed?'更新失敗　':'')+'最終確認 '+now.replace('T',' ');
+  }
+  function accept(out){
+    db=out.db;now=db.now;lastRead=Date.now();failed=false;
+    return out;
+  }
+  async function call(command=null){
+    // 承認前から飛んでいた読取が後着しても、承認後の台帳に上書きさせない。
+    generation++;refreshing=false;status();
+    return accept(await request(command));
+  }
+  async function sync(force=false){
+    if(!staffPage||!db||stopped||refreshing||(!force&&Date.now()-lastRead<30000))return;
+    const version=generation;
+    refreshing=true;status();
+    try{
+      const out=await request(null);
+      if(version!==generation||stopped)return;
+      accept(out);render();
+    }catch(e){
+      if(version===generation&&!stopped){failed=true;toast(e.message)}
+    }finally{
+      if(version===generation){refreshing=false;status()}
+    }
   }
   async function start(){
     try{
-      if(popup){
-        if(!window.TlhInventoryLogin)throw Error();
-        mainView.innerHTML='<main class="wrap stack hero"><h1>The TEA　予約台帳</h1><button type="button">TLH Accountでログイン</button></main>';
-        const button=mainView.querySelector('button');
-        if(rehearsal)addConnectionCheck();
-        try{
-          await new Promise((resolve,reject)=>{
-            button.onclick=()=>{button.disabled=true;window.TlhInventoryLogin.login().then(resolve,reject)};
-          });
-          button.textContent='所属を確認しております。';
-        }catch{halt('ログイン画面を開けませんでした。ポップアップを許可し、もう一度お試しください。');return}
+      if(staffPage&&gas){
+        if(!await staffLogin())return;
       }else{
         await liff.init({liffId:document.documentElement.dataset.liff});
         if(!liff.isLoggedIn()){liff.login({redirectUri:location.origin+location.pathname});return}
@@ -355,12 +418,13 @@ const commerceConnection=(()=>{
       month=day.slice(0,7);
       fresh();render();
     }catch(e){
-      if(!stopped)halt('接続を確認できませんでした。LINEから改めてお開きください。');
+      if(!stopped)halt(staffPage?'台帳を開けませんでした。再読み込みしてログインをお試しください。':'接続を確認できませんでした。LINEから改めてお開きください。');
     }
   }
   // 戻る操作で以前の台帳が復元されないようにする。
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
-  return {staffPage,call,start};
+  if(staffPage)window.addEventListener('focus',()=>{if(!busy&&!modal.open)void sync()});
+  return {staffPage,call,start,sync,status};
 })();
 
 // 単体試作と接続版で同じ画面を使う。接続時の本人・時刻・注文は必ずサーバーの回答を使う。
@@ -434,7 +498,7 @@ function pickupNotice(v,existing=false){
   if(!valid(v.day)||! /^(1[1-9]:[0-5]\d|20:00)$/.test(v.time))return '';
   const t=pickupLimit(v).slice(11);
   const msg=existing&&late(v,now)?`お取り置きの期限（${t}）を過ぎております。店頭でスタッフにお声がけください。`:
-    `<strong>${t}まで</strong>にお受け取りいただけない場合は、<wbr>店頭にて販売いたします。`;
+    `<strong>${t}まで</strong>${pickupTerms.join('<br>')}`;
   return `<p class="notice">${msg}</p>`;
 }
 function shopPage(){
@@ -460,7 +524,7 @@ function shopPage(){
 }
 // 店舗用の記録と表示を分け、過去の予約もお客様向けの言葉で案内する。
 function guestStatus(o){
-  if(o.closed)return ({'取消済み':'お取り消し済み','引渡済み':'お渡し済み','見送り':'ご予約を承れませんでした','再販売へ移行':'お取り置き終了'})[o.closed]||label(o);
+  if(o.closed)return ({'取消済み':'お取り消し済み','引渡済み':'お渡し済み','見送り':'ご予約を承れませんでした','再販売へ移行':'キャンセル扱い'})[o.closed]||label(o);
   return o.request?(o.live?'変更内容を確認中':'お申し込みを確認中'):'ご予約確定';
 }
 function record(o,admin=false){
@@ -477,7 +541,7 @@ function record(o,admin=false){
   }
   return `<article class="record"><div class="between"><h3>予約番号　${o.id}${admin?'　<small>第'+o.rev+'版</small>':''}</h3><span class="tag ${o.closed?'done':o.request?'wait':''}">${admin?label(o):guestStatus(o)}</span></div>
   ${!admin&&o.closed==='見送り'?'<p>申し訳ございません。今回はご希望に沿うことができませんでした。</p>':''}
-  ${!admin&&o.closed==='再販売へ移行'?'<p>お取り置きの期限を過ぎましたので、店頭での販売に切り替えました。</p>':''}
+  ${!admin&&o.closed==='再販売へ移行'?'<p>お取り置きの期限を過ぎましたので、ご予約をキャンセル扱いとさせていただきました。<br>ご用意した商品は、店頭での販売に切り替えました。</p>':''}
   ${o.live?details(o.live):''}${!admin&&inStock(o)?pickupNotice(o.live,true):''}
   ${o.archive?`<p>${dateText(o.archive.day)}　${o.archive.time}　${esc(o.archive.alias)} 様</p>${lines(o.archive,false)}`:''}
   ${!admin&&o.live&&o.request&&now<deadline(o)?button('withdraw','変更のみ取り下げる','link',o.id):''}
@@ -525,11 +589,24 @@ function reports(s){
 }
 function calendar(){
   const start=month+'-01',last=shift(start,32).slice(0,7)+'-01';
+  // 日別の明細表を毎月31回作らず、カレンダーに必要な数字だけを1回で集計する。
+  // 変更待ちは元の日にも表示する。同日内の変更は1件と数える。
+  const days=new Map();
+  function summary(d){
+    if(!days.has(d))days.set(d,{total:0,pending:0});
+    return days.get(d);
+  }
+  for(const {live,request} of db.orders){
+    if(live)summary(live.day).total+=count(live);
+    if(request){
+      summary(request.day).pending++;
+      if(live&&live.day!==request.day)summary(live.day).pending++;
+    }
+  }
   const blanks='<div></div>'.repeat(new Date(start+'T00:00Z').getUTCDay());
   let cells='';
   for(let d=start;d<last;d=shift(d,1)){
-    const s=sheet(db.orders,d);
-    const pending=s.pending.length+s.moving.length;
+    const s=summary(d),pending=s.pending;
     cells+=button('pickDay',`<b>${Number(d.slice(-2))}</b>${s.total?'<small>'+s.total+'個</small>':''}${pending?'<span>待 '+pending+'</span>':''}`,d===day?'mark':'',d);
   }
   return `<div class="between"><div class="row">${button('month','前月','','-1')}<h3>${month.replace('-','年')}月</h3>${button('month','翌月','','1')}</div>
@@ -617,7 +694,7 @@ function deliveryList(){
 }
 function render(top=false){
   $('paper').replaceChildren();
-  const tools=remote?(remote.staffPage?'<b>TLH Account　店舗管理</b>'+button('refresh','台帳を更新'):''):`<b>試作版　送信は行いません</b>${page==='admin'?button('clock',now.replace('T',' '))+button('reset','初期化'):button('page','店舗管理','link','admin')}`;
+  const tools=remote?(remote.staffPage?'<b>TLH Account　店舗管理</b><span id="ledger-status" role="status"></span>'+button('refresh','台帳を更新'):''):`<b>試作版　送信は行いません</b>${page==='admin'?button('clock',now.replace('T',' '))+button('reset','初期化'):button('page','店舗管理','link','admin')}`;
   mainView.innerHTML=`${tools?'<div class="tools">'+tools+'</div>':''}
   <div class="wrap"><header class="bar"><div class="brand"><em>The</em> TEA<small>COCONO SUSUKINO</small></div>
   ${remote?.staffPage?'<small>TLH Commerce</small>':nav([['shop','ご予約'],['mine','ご予約一覧'],...(page==='admin'?[['admin','店舗管理']]:[])],page,'page')}</header>
@@ -629,6 +706,7 @@ function render(top=false){
     el.previousElementSibling.setAttribute('aria-label',t+'を減らす');
     el.nextElementSibling.setAttribute('aria-label',t+'を増やす');
   });
+  if(remote?.staffPage)remote.status();
   if(top)window.scrollTo(0,0);
 }
 function updateQty(sku,n){
@@ -700,23 +778,23 @@ async function act(el){
   if(remote){
     if(['clear','reset','clock','setTime'].includes(op))return;
     if(op==='page'&&(remote.staffPage||!['shop','mine'].includes(id)))return;
-    if(['refresh','print','tab','page'].includes(op)){
+    if(op==='refresh'){void remote.sync(true);return}
+    if(['print','page'].includes(op)){
       const previous=db.seq;
       await remote.call();
-      if(op==='refresh'){render();return}
       if(op==='print'&&db.seq!==previous){render();toast('台帳が更新されました。内容をご確認のうえ、再度印刷してください。');return}
     }
   }
   if(op==='jump'){$('receipt').scrollIntoView({block:'start'});return}
   if(op==='plus'||op==='minus'){updateQty(id,Math.max(0,(draft.qty[id]||0)+(op==='plus'?1:-1)));return}
   if(op==='page'){page=id;render(true);return}
-  if(op==='tab'){tab=id;render(true);return}
-  if(op==='pickDay'){selectDay(id);return}
+  if(op==='tab'){tab=id;render(true);void remote?.sync();return}
+  if(op==='pickDay'){selectDay(id);void remote?.sync();return}
   if(op==='month'){
     const d=new Date(month+'-01T00:00Z');d.setUTCMonth(d.getUTCMonth()+Number(id));
     const m=d.toISOString().slice(0,7);
     if(m<'2000-01'||m>'2099-12')return;
-    selectDay(m+'-01');return;
+    selectDay(m+'-01');void remote?.sync();return;
   }
   if(op==='new'||op==='discard'){fresh();page=op==='new'?'shop':'mine';render(true);return}
   if(op==='again'||op==='edit'){
