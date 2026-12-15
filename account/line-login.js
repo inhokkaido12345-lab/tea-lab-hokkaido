@@ -14,17 +14,8 @@
  const trusted=()=>global===global.top&&global.location.origin===origin;
  const fixedEntry=intent=>entry+hints[intent];
  let token=null,stopped=false,attempted=false,force=false,resumeJob=null,retryUrl=entry;
- const compatible=()=>{
-  if(preview||returning)return false;
-  try{
-   const n=global.navigator,ua=n.userAgent||'',touchMac=ua.includes('Macintosh')&&n.maxTouchPoints>1;
-   return !(/Windows NT|Macintosh|CrOS|X11; Linux/.test(ua))||/Android|iPhone|iPad|iPod|Mobile|Tablet|Line\/|LIFF\//i.test(ua)||touchMac||
-    n.standalone===true||global.matchMedia('(display-mode: browser)').matches!==true||
-    ['standalone','minimal-ui','fullscreen','window-controls-overlay'].some(m=>global.matchMedia('(display-mode: '+m+')').matches);
-  }catch{return true;}
- };
- const usePopup=compatible();
- const old=usePopup?global.TlhInventoryLogin:null;
+ // PC・スマートフォン・PWA・LINE内とも、固定の復帰先からこのタブで再開する。
+ const usePopup=false;
  const clear=(nonce)=>{
   try{const raw=global.sessionStorage.getItem(key);if(!nonce||raw&&JSON.parse(raw).nonce===nonce)global.sessionStorage.removeItem(key);}catch{}
  };
@@ -54,7 +45,7 @@
    if(stopped||!latest||latest.started!==state.started||latest.phase!==state.phase||latest.hint!==state.hint||latest.force!==state.force)return 'failed';
    const cached=global.liff.isLoggedIn(),repeat=latest.force&&latest.phase==='start'&&!global.liff.isInClient();
    if(!cached||repeat){
-    if(latest.phase!=='start'){clear(nonce);return 'failed';}
+    if(latest.phase!=='start'||global.liff.isInClient()){clear(nonce);return 'failed';}
     save({...latest,phase:'oauth',force:false});if(repeat&&cached)global.liff.logout();
     global.liff.login({redirectUri:returnUrl(nonce)});return 'redirecting';
    }
@@ -69,12 +60,11 @@
  }
  global.TlhAccountLogin=Object.freeze({
   version:1,usePopup,isReturning:()=>returning,retryPath:()=>retryUrl,
-  getToken:()=>stopped?null:old?old.getToken():token,
-  clearToken(){token=null;force=true;old?.clearToken();},
+  getToken:()=>stopped?null:token,
+  clearToken(){token=null;force=true;},
   resume:()=>resumeJob||(resumeJob=resume()),
   async login(){
    if(!trusted()||stopped||![entry,entry+'index.html'].includes(global.location.pathname))throw Error('ACCOUNT_LOGIN_UNAVAILABLE');
-   if(usePopup){if(!old)throw Error('ACCOUNT_LOGIN_UNAVAILABLE');return old.login();}
    if(attempted)throw Error('ACCOUNT_LOGIN_BUSY');
    const nonce=Array.from(global.crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
    attempted=true;

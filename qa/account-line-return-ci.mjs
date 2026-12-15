@@ -8,14 +8,14 @@ export async function checkAccountLineReturn({browser,root,mime}){
  const origin='https://tealabhokkaido.com',entry='/account/',callback='/software/worktime/inventory/auth/account-return/';
  const desktop='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36';
  const cases=[
-  {name:'personal signup',q:'?purpose=personal&service=INVENTORY',mode:'browser',reply:'unregistered',modern:true},
-  {name:'store invitation',q:'?service=inventory',mode:'browser',reply:'existing',modern:true},
-  {name:'installed fallback',q:'?service=inventory',mode:'standalone',modern:false},
-  {name:'mobile fallback',q:'?service=inventory',ua:'Mozilla/5.0 (Linux; Android 15) Chrome/128 Mobile',mode:'browser',modern:false},
-  {name:'LINE fallback',q:'?service=inventory',ua:desktop+' Line/15.1.0',mode:'browser',modern:false},
+  {name:'personal signup',q:'?purpose=personal&service=INVENTORY',mode:'browser',reply:'unregistered'},
+  {name:'store invitation',q:'?service=inventory',mode:'browser',reply:'existing'},
+  {name:'installed',q:'?service=inventory',mode:'standalone',reply:'existing'},
+  {name:'mobile',q:'?service=inventory',ua:'Mozilla/5.0 (Linux; Android 15) Chrome/128 Mobile',mode:'browser',reply:'existing'},
+  {name:'LINE',q:'?service=inventory',ua:desktop+' Line/15.1.0',mode:'browser',reply:'existing'},
  ];
  for(const c of cases){
-  const ctx=await browser.newContext({userAgent:c.ua||desktop,viewport:{width:c.modern?1280:390,height:850},serviceWorkers:'block'});
+  const ctx=await browser.newContext({userAgent:c.ua||desktop,viewport:{width:c.ua||c.mode==='standalone'?390:1280,height:850},serviceWorkers:'block'});
   try{
    await ctx.addInitScript(mode=>{
     const media=window.matchMedia.bind(window);
@@ -33,7 +33,7 @@ export async function checkAccountLineReturn({browser,root,mime}){
      if(fields.action!=='bridgeAccountAccessOverviewV1'||fields.phase!=='READ_SELF')return route.abort();
      return route.fulfill({contentType:'text/html; charset=utf-8',body:replyHTML(fixtureReply(fields,c.reply),origin)});
     }
-    if(u.href==='https://static.line-scdn.net/liff/edge/2/sdk.js')return route.fulfill({contentType:'application/javascript',body:`window.liff={init:async()=>{},isInClient:()=>false,isLoggedIn:()=>new URLSearchParams(location.search).has('code'),login:o=>location.assign(o.redirectUri+'&code=synthetic-only'),logout:()=>{},getIDToken:()=> 'synthetic.fixture.proof'};`});
+    if(u.href==='https://static.line-scdn.net/liff/edge/2/sdk.js')return route.fulfill({contentType:'application/javascript',body:`window.liff={init:async()=>{},isInClient:()=>${c.name==='LINE'},isLoggedIn:()=>${c.name==='LINE'}||new URLSearchParams(location.search).has('code'),login:o=>location.assign(o.redirectUri+'&code=synthetic-only'),logout:()=>{},getIDToken:()=> 'synthetic.fixture.proof'};`});
     if(u.origin!==origin||req.method()!=='GET')return route.abort();
     if(!u.pathname.startsWith('/account/')&&!u.pathname.startsWith('/workforce/')&&u.pathname!==callback&&u.pathname!=='/software/inventory/employee-login.js')return route.abort();
     seen.push(u.pathname);
@@ -42,10 +42,10 @@ export async function checkAccountLineReturn({browser,root,mime}){
     catch{return route.fulfill({status:404,body:''});}
    });
    const target=origin+entry+c.q;await page.goto(target);
-   assert.equal(await page.evaluate(()=>window.TlhAccountLogin.usePopup),!c.modern,c.name);
+   assert.equal(await page.evaluate(()=>window.TlhAccountLogin.usePopup),false,c.name);
    assert.equal(actions.length,0);
    await page.locator('#account-login').click();
-   if(c.modern){
+   {
     if(c.reply==='unregistered'){
      await page.locator('#account-create').waitFor({state:'visible'});
      assert.equal(await page.locator('#account-create').isEnabled(),true);
@@ -58,15 +58,13 @@ export async function checkAccountLineReturn({browser,root,mime}){
     assert.equal(page.url(),target);
     assert.equal(await page.locator('body').getAttribute('data-account-auth-return'),null);
     assert.deepEqual(await page.evaluate(()=>window.syntheticPopups),[]);
-    assert.ok(seen.filter(p=>p===callback).length>=2);
+    assert.ok(seen.filter(p=>p===callback).length>=(c.name==='LINE'?1:2));
     assert.deepEqual(actions,[{command:'bridgeAccountAccessOverviewV1',phase:'READ_SELF'}]);
-   }else{
-    const legacy=await page.evaluate(()=>window.syntheticPopups);assert.equal(legacy.length,1);
-    assert.equal(new URL(legacy[0],origin).pathname,'/software/worktime/inventory/auth/');
-    assert.equal(page.url(),target);assert.equal(actions.length,0);assert.ok(!seen.includes(callback));
+    assert.equal(ctx.pages().length,1);
+    assert.ok(!seen.includes('/software/inventory/employee-login.js'));
    }
    assert.deepEqual(errors,[],c.name);
   }finally{await ctx.close();}
  }
- console.log('ACCOUNT_LINE_RETURN_OK '+cases.length+' synthetic context/legacy cases; no mutations');
+ console.log('ACCOUNT_LINE_RETURN_OK '+cases.length+' synthetic same-tab cases; no mutations');
 }

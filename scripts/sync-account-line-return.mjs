@@ -11,8 +11,8 @@ const shell='<section id="account-auth-shell"><h1>TLHアカウントのLINE本�
 const oldBroker=/<script src="\/software\/inventory\/employee-login\.js\?v=[a-f0-9]+" defer><\/script>\n/;
 const driver=/^<script src="line-login\.js\?v=[a-f0-9]+" defer><\/script>$/m;
 const body='<body class="account-category-shell">';
-if(!oldBroker.test(source)||!driver.test(source)||source.split(body).length!==2||source.split('</head>').length!==2)throw Error('ACCOUNT_CALLBACK_BUILD_CONTRACT_CHANGED');
-const result=source.replace(oldBroker,'')
+if(oldBroker.test(source)||!driver.test(source)||source.split(body).length!==2||source.split('</head>').length!==2)throw Error('ACCOUNT_CALLBACK_BUILD_CONTRACT_CHANGED');
+const result=source
  .replace(driver,entry=>sdk+'\n'+entry)
  .replace(/(src|href)="(?!\/|https?:|#)([^"]+)"/g,(_all,k,v)=>k+'="/account/'+(v==='./'?'':v)+'"')
  .replace('</head>',mask+'\n</head>')

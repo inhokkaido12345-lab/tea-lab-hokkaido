@@ -16,8 +16,8 @@ try{for(const recover of [false,true]){
  try{
   await context.route('**/*',async route=>{const r=route.request(),u=new URL(r.url());
    if(u.origin===origin){
-    if(u.pathname==='/software/inventory/employee-login.js'){const account=new URL(r.frame().url()).pathname==='/account/';return route.fulfill({contentType:'application/javascript',body:`window.TlhInventoryLogin={clearToken(){},login:async()=>{},getToken:()=>${account?"'synthetic.fixture.proof'":'null'}};`});}
-    if(u.pathname==='/software/inventory/employee-transport.js'){const source=await fs.readFile(path.join(root,'software/inventory/employee-transport.js'),'utf8'),guard="global.location.origin !== 'https://tealabhokkaido.com'";assert.equal(source.split(guard).length,2);return route.fulfill({contentType:'application/javascript',body:source.replace(guard,'global.location.origin !== '+JSON.stringify(origin))});}
+    if(u.pathname==='/account/line-login.js')return route.fulfill({contentType:'application/javascript',body:"window.TlhAccountLogin={clearToken(){},login:async()=>{},getToken:()=>'synthetic.fixture.proof'};"});
+    if(u.pathname==='/software/inventory/employee-transport-same-tab.js'){const source=await fs.readFile(path.join(root,'software/inventory/employee-transport-same-tab.js'),'utf8'),guard="global.location.origin !== 'https://tealabhokkaido.com'";assert.equal(source.split(guard).length,2);return route.fulfill({contentType:'application/javascript',body:source.replace(guard,'global.location.origin !== '+JSON.stringify(origin))});}
     return route.continue();
    }
    if(u.origin==='https://script.google.com'&&r.method()==='POST'){try{return route.fulfill({contentType:'text/html; charset=utf-8',body:replyHTML(core.reply(Object.fromEntries(new URLSearchParams(r.postData()))),origin)});}catch(e){errors.push(e.message);return route.abort();}}
@@ -26,7 +26,7 @@ try{for(const recover of [false,true]){
   context.on('page',p=>{p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());});
   const inventory=await context.newPage();await inventory.goto(origin+'/software/inventory/',{waitUntil:'networkidle'});
   async function snap(p,stage){await p.evaluate(()=>document.fonts.ready);assert.equal(new URL(p.url()).search,new URL(p.url()).pathname==='/account/'?'?service=inventory':'','ONLY_REVIEWED_SERVICE_HINT_IN_URL');assert.equal(new URL(p.url()).hash,'','SECRET_IN_FRAGMENT');await p.screenshot({path:path.join(out,name+'-'+stage+'.png'),fullPage:true});stages.push(stage);}
-  await snap(inventory,'01-inventory');await inventory.locator('#inventory-start>summary').click();const popup=context.waitForEvent('page');await inventory.locator('.entry-primary').click();page=await popup;await page.waitForLoadState('domcontentloaded');await page.clock.install();
+  await snap(inventory,'01-inventory');await inventory.locator('#inventory-start>summary').click();await inventory.locator('.entry-primary').click();page=inventory;await page.waitForURL(origin+'/account/?service=inventory');await page.waitForLoadState('domcontentloaded');await page.clock.install();
   await page.locator('#account-login').click();await page.locator('#account-create').waitFor({state:'visible'});assert.equal(await page.locator('#activation-code-entry').isVisible(),false);await snap(page,'02-unregistered');
   await page.locator('#account-create').click();
   if(recover){await page.clock.fastForward(31000);await page.waitForFunction(()=>document.getElementById('account-create').textContent.includes('同じ登録'));assert.equal(core.summary().registrationAttempts,1);assert.equal(await page.locator('#activation-code-entry').isVisible(),false);assert.equal(await page.evaluate(()=>window.TlhAccountNavigation.canLeave()),false);await snap(page,'03-registration-unknown');await page.locator('#account-create').click();}

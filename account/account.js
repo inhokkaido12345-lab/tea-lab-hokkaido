@@ -3,14 +3,13 @@
  * account/index.htmlから呼ぶ。打刻・シフト・在庫の業務controllerは初期化しない。
  * 削除影響: この入口だけ停止。既存アプリ・ID・原簿には変更しない。
  * 概念: composition root（既存機能を組み合わせる起点）とidentity/authorizationの分離。
- * 改造: 認証はAccount専用の固定復帰。未検証環境では既存broker、本人情報・招待の契約は従来通り。
+ * 改造: 認証はAccount専用の固定復帰。本人情報・招待の契約は従来通り。
  * 秘密はページメモリとPOST bodyだけ。一般登録の受付・権限はサーバーが判断する。
  * 検証: tests/common-account.test.mjs、既存account-info/staff-enrollment試験。実登録は模擬試験に使わない。
  */
 (function(global){
  'use strict';
- const broker=global.location.origin==='https://tealabhokkaido.com'
-   ?global.TlhAccountLogin||global.TlhInventoryLogin:global.TlhInventoryLogin;
+ const broker=global.TlhAccountLogin;
  function start(arrived){
  const $=id=>document.getElementById(id),login=$('account-login'),status=$('account-status');
  const create=$('account-create'),createStatus=$('account-create-status'),enrollment=$('account-enrollment-lock');
@@ -98,7 +97,7 @@
    stays=await broker.login()==='redirecting';if(stopped||stays)return;
    completeLogin();
   }catch{
-   if(!stopped)status.textContent=broker?.usePopup===false?'LINE本人確認を開始できませんでした。通信状態を確認して開き直してください。':'本人確認を開始できませんでした。ポップアップの許可と通信状態を確認し、もう一度お試しください。';
+   if(!stopped)status.textContent='LINE本人確認を開始できませんでした。通信状態を確認して開き直してください。';
   }finally{if(!stays){loggingIn=false;controls();}}
  });
  /** 一般登録だけを明示POST。結果不明時は同じnonceと本人で照会し、他の保存を開始させない。 */

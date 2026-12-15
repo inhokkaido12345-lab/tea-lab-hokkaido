@@ -1497,6 +1497,18 @@ D8は**診断用**であり、管理者表示を今後の書込APIの認可代�
 
 ## 焼き菓子予約の実機試験
 
-software/commerce/ はThe TEAのLINEから開く試験画面。店舗用は同じ場所の admin/ で、在庫管理の employee-login.js を読み込む。既存のログイン窓を移動する際は予約側のログインも確認する。画面には試験中と明記し、実際の注文は受け付けない。
+software/commerce/ はThe TEAのLINEから開く試験画面。店舗用は [予約台帳](https://tealabhokkaido.com/software/commerce/admin/) から入り、既存の従業員用LIFFの下にある software/worktime/commerce/ を通って同じタブで台帳を表示する。実際の注文は受け付けない。
 
-画面の変更はTLH Commerceのソース側で行う。Node.js 24で `node --test` の後、`node scripts/build-gas.mjs` に予約専用のLIFF IDとウェブアプリURLの順で渡す。生成した dist/site/software/commerce/ の中身だけをこの場所に配置し、Google用コード、店舗許可、台帳と認証情報は含めない。試験用の店舗画面で「予約サーバーの接続を確認」を押すと、ログイン前の要求が拒否されることを確認できる。
+画面の変更はTLH Commerceのソース側で行う。Node.js 24で `node --test` の後、`node scripts/build-gas.mjs` に予約専用のLIFF IDとウェブアプリURLの順で渡す。生成した dist/site/software/commerce/ と dist/site/software/worktime/commerce/ をそれぞれ同じパスに配置し、Google用コード、店舗許可、台帳と認証情報は含めない。試験用の店舗画面で「予約サーバーの接続を確認」を押すと、ログイン前の要求が拒否されることを確認できる。
+
+### 従業員のLINEログイン
+
+PC・スマートフォン・ホーム画面起動・LINE内で共通の手順を使う。従業員用LIFFのURL配下で本人確認した後、同じタブに元のURLを表示する。アプリごとに一時的な乱数を照合し、本人・所属・操作権限は各サービスが確認する。ログインボタンを押しても別窓が開く場合は、古いHTMLや端末別の分岐が戻っていないかを確認する。
+
+| 入口 | 本人確認を終えるページ |
+| --- | --- |
+| [予約台帳](software/commerce/admin/) | software/worktime/commerce/ |
+| [在庫管理](software/inventory/) | software/worktime/inventory/auth/return/ |
+| [TLH Account](account/) | software/worktime/inventory/auth/account-return/ |
+
+アカウントの画面を変えたら `node scripts/sync-account-assets.mjs` の後に `node scripts/sync-account-line-return.mjs` を実行する。在庫の再配布では入口と復帰先の両方で同じ版の `employee-login-same-tab.js`、`employee-transport-same-tab.js`、`app-same-tab.js` を使う。旧 `employee-login.js` を直接読み込むと別窓が再発する。配布前に qa/inventory-line-router-visual.mjs と qa/account-line-return-ci.mjs で複数の表示環境を試験する。端末内でのアプリ切替は実機でも確認する。

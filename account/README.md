@@ -24,7 +24,7 @@
 
 | 資産・API | 役割 |
 | --- | --- |
-| `/software/inventory/employee-login.js` | 固定LINE認証窓口との往復のみを借りる。Inventoryの業務画面は起動しない |
+| `line-login.js` | 同じタブでLINE本人確認を開始し、復帰時に一時記録を確認する |
 | `/workforce/current-workplace.js` | 現在の勤務先と固定GASへのPOST。勤務先表示は権限の証明ではない |
 | `/workforce/account-info.js` | 署名検証済み本人情報の読取。`data-bootstrap`を付けず、SDKを重複初期化しない |
 | `/workforce/staff-enrollment.js` | 別手続きである既存勤怠招待の発行・取消・本人受取。管理者権限はサーバーが毎回判断 |
@@ -33,7 +33,7 @@
 | `common-affiliation.js` / `common-grants.js` | 共通所属招待と在庫業務権限を別々のPREVIEW→COMMITで変更 |
 | `bridgeCreateAccount` | 既存の一般登録。現在の受付フラグを守り、UsersとIdentitiesだけを作る |
 
-LINE SDKをこの画面で直接初期化せず、既存LIFF Endpoint内の認証窓口を使います。共有するのはアカウント・所属・本人確認で、アプリ利用の可否は各業務APIが判断します。将来認証部品を独立させる場合は、nonce・origin・opener/BroadcastChannel・受領確認の双方の契約を一緒に移します。
+LINE SDKをこの画面で直接初期化せず、既存LIFF Endpoint内の認証窓口を使います。共有するのはアカウント・所属・本人確認で、アプリ利用の可否は各業務APIが判断します。現在の復帰先は `/software/worktime/inventory/auth/account-return/` です。
 
 一般登録の結果は既存APIの固定origin・応答iframe系統・32桁nonce・固定コードで照合します。本人情報・招待は既存の署名検証も継続します。一般登録はtimeoutを失敗と断定せず、同じnonce・同じLINEで再確認し、その間は招待操作を止めます。退場時に情報を消し、履歴のキャッシュから戻った場合は再読込します。tokenや招待コードをURL・端末保存・ログへ出しません。
 
@@ -86,9 +86,9 @@ node --test tests/common-account.test.mjs tests/account-info.test.mjs tests/staf
 
 ### 明示ログインの再認証
 
-通常のデスクトップブラウザーでは、`/account/`の明示クリックで同じタブのままLINE本人確認へ進みます。Account専用の既存LIFF Endpoint配下に復帰し、URLを元のAccountへ戻してから署名付きの本人確認を行います。初回を含め、以前のSDK証明を再利用せず明示的に再認証する方針は維持します。未確認のスマートフォン、単独表示、LINE内などは既存popupを使います。
+PC、スマートフォン、ホーム画面起動、LINE内のすべてで `/account/` から同じタブで本人確認します。外部ブラウザの明示ログインでは再認証し、LINE内ではSDKによる本人確認を使います。未認証のまま復帰しても別窓は開きません。
 
-OAuthをまたぐ一時情報は乱数・開始時刻・段階・既知の表示目的だけです。ID token、招待コード、保存内容、復帰URLを保存しません。復帰時はアプリ内の既知の店舗用・個人用表示を復元しますが、登録・招待・権限の保存を自動実行しません。Coreで本人確認できることと、SDKから証明を受領することは区別します。画面初期化・読取拒否・保存再送で自動ログインしません。TimeとInventoryの画面・認証窓口は変更しません。
+OAuthをまたぐ一時情報は乱数・開始時刻・段階・既知の表示目的だけです。ID token、招待コード、保存内容、復帰URLを保存しません。復帰時はアプリ内の既知の店舗用・個人用表示を復元しますが、登録・招待・権限の保存を自動実行しません。Coreで本人確認できることと、SDKから証明を受領することは区別します。画面初期化・読取拒否・保存再送で自動ログインしません。
 
 ### JS更新の反映
 

@@ -16,8 +16,7 @@ export function harness({deferLogin=false,proof='fixture.jwt.proof',realBroker=f
  let returning=!!returnBroker;document.body.hasAttribute=k=>k==='data-account-auth-return'&&returning;document.body.removeAttribute=k=>{assert.equal(k,'data-account-auth-return');returning=false;};
  n('account-tools').hidden=true;n('account-reload').hidden=true;
  const window={TlhAccountServiceCategory:serviceCategory,TlhAccountServiceLaunchers:launchers,TlhActivationServices:catalog,confirm:()=>true,location:{origin:'https://tealabhokkaido.com',search,reload(){window.reloaded=true;}},addEventListener(k,v){const old=handlers[k];handlers[k]=old?e=>{old(e);v(e);}:v;},
-  TlhAccountLogin:returnBroker,
-  TlhInventoryLogin:{clearToken(){clearCalls++;order.push('clear');},async login(){loginCalls++;order.push('login');if(deferLogin)await new Promise(r=>{release=r;});},getToken:()=> proof},
+  TlhAccountLogin:returnBroker||{clearToken(){clearCalls++;order.push('clear');},async login(){loginCalls++;order.push('login');if(deferLogin)await new Promise(r=>{release=r;});},getToken:()=> proof},
   TlhAccountInfo:{config:{gasUrl:'https://script.google.com/macros/s/fixture/exec'},init(options){assert.equal(options.liff.getIDToken(),proof);return {load(){reads++;}};}},
   TlhAccountAccessOverview:{init(o){verified=o.onVerified;return {load(){overviewReads++;verified(overviewData,overviewState);},refresh(){refreshes++;}};}},
   TlhAccountTabs:{init(){return {ready(){},sync(){},roles(){},management(state,source){managementStates.push({state,source});}};}},
@@ -26,7 +25,11 @@ export function harness({deferLogin=false,proof='fixture.jwt.proof',realBroker=f
   TlhStaffEnrollment:{init(options){assert.equal(options.liff.getIDToken(),proof);enrollmentInits++;}},
   TlhCurrentWorkplace:{submit(form){form.submit();}}};window.top=window;
  const context={window,document,crypto:webcrypto,Uint8Array,setTimeout(fn){timers.set(++timerId,fn);return timerId;},clearTimeout(id){timers.delete(id);}};
- if(realBroker){window.open=url=>{opened.push(url);return popup;};vm.runInNewContext(fs.readFileSync(new URL('../software/inventory/employee-login.js',import.meta.url),'utf8'),context);}
+ if(realBroker){
+  window.crypto=webcrypto;const storage=new Map();window.sessionStorage={setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)??null};
+  window.location.pathname='/account/';window.location.assign=url=>opened.push(url);
+  vm.runInNewContext(fs.readFileSync(new URL('../account/line-login.js',import.meta.url),'utf8'),context);
+ }
  vm.runInNewContext(source,context);
  return {verify:(d,state)=>verified(d,state),n,handlers,sent,timers,window,order,opened,popup,get returning(){return returning;},get clearCalls(){return clearCalls;},login:()=>n('account-login').events.click(),create:()=>n('account-create').events.click(),
   releaseLogin:()=>release(),get reads(){return reads;},get refreshes(){return refreshes;},get scopeReads(){return scopeReads;},get managementStates(){return managementStates;},get overviewReads(){return overviewReads;},get enrollmentInits(){return enrollmentInits;},get loginCalls(){return loginCalls;},
@@ -97,8 +100,14 @@ test('BFCache return reloads a clean account page without replaying unresolved r
 test('explicit Account login clears rejected broker proof first, without automatic writes or repeated resets',async()=>{
  const h=harness();assert.equal(h.clearCalls,0);await h.login();assert.deepEqual(h.order,['clear','login']);assert.equal(h.clearCalls,1);assert.match(h.n('account-status').textContent,/未登録/);assert.doesNotMatch(h.n('account-status').textContent,/本人確認が完了/);await h.login();assert.equal(h.clearCalls,1);h.create();[...h.timers.values()][0]();await h.login();assert.equal(h.clearCalls,1);assert.equal(h.sent.length,1);
 });
-test('fresh Account page and reload both send real broker through reauth=1, never stale default popup',async()=>{
- for(let page=0;page<2;page++){const h=harness({realBroker:true});const done=h.login();assert.equal(h.opened.length,1);assert.match(h.opened[0],/\&reauth=1$/);const nonce=h.opened[0].match(/request=([a-f0-9]{32})/)[1];h.handlers.message({origin:'https://tealabhokkaido.com',source:h.popup,data:{type:'TLH_INVENTORY_LOGIN_RESULT',nonce,code:'OK',idToken:'fixture.jwt.proof'}});await done;assert.equal(h.reads,0);assert.equal(h.sent.length,0);}
+test('fresh Account page and reload request explicit reauthentication in the same tab',async()=>{
+ for(let page=0;page<2;page++){
+  const h=harness({realBroker:true});await h.login();
+  assert.equal(h.opened.length,1);
+  assert.match(h.opened[0],/^https:\/\/tealabhokkaido\.com\/software\/worktime\/inventory\/auth\/account-return\/\?request=[a-f0-9]{32}$/);
+  assert.equal(JSON.parse(h.window.sessionStorage.getItem('tlh.account.line.v1')).force,true);
+  assert.equal(h.reads,0);assert.equal(h.sent.length,0);
+ }
 });
 
 test('registration success requests one self-overview refresh while unknown and forged results do not',async()=>{const h=harness();await h.login();h.create();h.reply('REGISTRATION_UNAVAILABLE');assert.equal(h.refreshes,0);h.reply('CREATED',{nonce:'0'.repeat(32)});assert.equal(h.refreshes,0);h.reply('CREATED');assert.equal(h.refreshes,1);assert.equal(h.reads,0);});
