@@ -105,6 +105,25 @@ function checkText(s,n,required=true){
   ensure(typeof s==='string' && s.trim().length<=n && (!required||s.trim()),'ご入力の内容と文字数をお確かめください。');
   return s.trim();
 }
+// 国内は市外局番から、海外は国番号から。数値型に変換すると先頭の0が失われる。
+// 試験台帳では架空の固定値だけを許可し、営業用にはその値を保存させない。
+const dummyPhone='00000000000';
+function phoneNumber(raw,test=false){
+  const number=typeof raw==='string'&&raw.length<=40?raw.normalize('NFKC').replace(/[\s()‐‑–—ー−-]/g,''):'';
+  if(test){
+    ensure(number===dummyPhone,'試験用の電話番号をご利用ください。画面の更新をお願いいたします。');
+  }else{
+    ensure(/^0[1-9]\d{8,9}$|^\+[1-9]\d{7,14}$/.test(number),'お電話番号を市外局番からご入力ください。海外の番号には「+」と国番号をお付けください。');
+  }
+  return number;
+}
+// 送信先と日時は予約から復元する。ニックネームや電話番号を本文に自動挿入しない。
+function contactText(o,body){
+  ensure(typeof body==='string'&&body.trim()&&body.length<=500,'ご連絡内容を500文字以内でご入力ください。');
+  const stamp=v=>v.day+' '+v.time;
+  const times=[o.live?'確定日時　'+stamp(o.live):'',o.request?'ご希望日時　'+stamp(o.request):''].filter(Boolean);
+  return ['The TEA　ココノススキノ店','予約番号 '+o.id,...times,'',body.trim()].join('\n');
+}
 // 味ごとの保存名・表示名・文字数。空欄は未登録であり、アレルゲンなしを意味しない。
 const foodFields=[
   ['ingredients','原材料',500],['allergens','アレルゲン',160],
@@ -131,7 +150,7 @@ function quote(db,r,now){
     return {sku,qty,price,item:p.item,flavor:p.flavor,...(p.food?{food:{...p.food}}:{})};
   });
   ensure(Number.isSafeInteger(amount({lines})),'合計金額を計算できませんでした。ご希望の個数をお確かめください。');
-  return {day:r.day,time:r.time,alias:checkText(r.alias,24),note:checkText(r.note??'',160,false),lines};
+  return {day:r.day,time:r.time,alias:checkText(r.alias,24),phone:phoneNumber(r.phone,db.testPhone),note:checkText(r.note??'',160,false),lines};
 }
 const catalogOps=['product','addItem','addFlavor','removeItem','removeFlavor','restore','setClosure'];
 
@@ -211,6 +230,10 @@ const commerceConnection=(()=>{
     }
   }
   function accept(out){
+    if(rehearsal&&!staffPage&&!out.db.testPhone){
+      halt('試験用のお電話番号を確認できませんでした。再読み込みをお願いいたします。');
+      throw Error('試験環境をご確認ください。');
+    }
     db=out.db;now=db.now;lastRead=Date.now();failed=false;needsRefresh=false;
     return out;
   }
@@ -547,6 +570,7 @@ function selectDay(value){
 function alertsPage(){
   const names={approve:'承認',apply:'申請',reject:'見送り',cancel:'取消',handoff:'引渡',release:'店頭販売へ切替',addItem:'商品追加',addFlavor:'味の追加',removeItem:'商品削除',removeFlavor:'味の削除',restore:'復元',product:'商品設定',modify:'変更申請',withdraw:'変更撤回'};
   const upcoming=reminders(db.orders).filter(x=>x.day>=now.slice(0,10)).map(x=>[x.day,x.kind,x.id,x.pickup]);
+  names.contact='LINE個別連絡';
   names.setClosure='休業日設定の変更';
   const events=db.events.slice().reverse().map(e=>[e.at.replace('T',' '),e.id,names[e.op]]);
   const notice=remote?(db.notify?'':'現在、LINE通知は停止中です。'):'試作版では送信いたしません。';
@@ -555,6 +579,24 @@ function alertsPage(){
     ${remote?deliveryList():''}
     <h2>操作履歴</h2>${table([remote?'操作日時':'試験日時','対象','操作'],events)}`;
 }
+// 公式LINEで伺った予約番号から明細を探す。数字は完全一致、受取名は部分一致で候補を出す。
+let orderSearch='';
+function matchingRecords(list){
+  const term=orderSearch.normalize('NFKC').trim().toLowerCase();
+  if(!term)return records(list);
+  if(/^#?\d+$/.test(term))return records(list.filter(o=>o.id===term.replace(/^#/,'').padStart(3,'0')));
+  return records(list.filter(o=>[o.live,o.request,o.archive].some(v=>v?.alias.normalize('NFKC').toLowerCase().includes(term))));
+}
+document.addEventListener('input',e=>{
+  if(e.target.id!=='order-search')return;
+  orderSearch=e.target.value;
+  $('matching-orders').innerHTML=matchingRecords(orderedRecords(db.orders.filter(o=>o.request)));
+});
+function orderedRecords(waiting){
+  // 期限が早い順、その後に回答済みの予約を新しい順に表示する。
+  const sorted=waiting.map(order=>({order,by:answerBy(order)})).sort((a,b)=>a.by.localeCompare(b.by));
+  return [...sorted.map(row=>row.order),...db.orders.filter(o=>!o.request).reverse()];
+}
 function adminPage(){
   const waiting=db.orders.filter(o=>o.request);
   let panel;
@@ -562,9 +604,9 @@ function adminPage(){
   else if(tab==='menu')panel=catalogPage();
   else if(tab==='alerts')panel=alertsPage();
   else{
-    // 期限の計算は1件につき1回。比較のたびに日付を変換しない。
-    const sorted=waiting.map(order=>({order,by:answerBy(order)})).sort((a,b)=>a.by.localeCompare(b.by));
-    panel=records([...sorted.map(row=>row.order),...db.orders.filter(o=>!o.request).reverse()]);
+    const list=orderedRecords(waiting);
+    panel=`<input type="search" id="order-search" placeholder="予約番号・お受け取り名で検索" aria-label="予約番号・お受け取り名で検索" autocomplete="off" value="${esc(orderSearch)}">
+      <div id="matching-orders">${matchingRecords(list)}</div>`;
   }
   return `<div class="hero"><div class="kicker">TLH COMMERCE　　SUSUKINO</div><h1>予約台帳</h1></div>
   <div class="tabs">${nav([['day','カレンダー'],['all','全予約'+(waiting.length?'（未回答 '+waiting.length+'）':'')],['menu','商品設定'],['alerts','通知予定・履歴']],tab,'tab')}</div>
@@ -585,8 +627,63 @@ function printDay(kind){
   <p>${o.live.note?'お客様のご要望　'+esc(o.live.note):''}</p></article>`).join('')}`;
   window.print();
 }
+// 宛先はサーバーだけが知る。画面の予約番号と版を照合し、手入力した宛先には送れない。
+const contactTemplates=[
+  ['自由入力',''],
+  ['臨時休業のお知らせ','誠に申し訳ございません。ご希望のお受け取り日は、臨時休業とさせていただきます。別のお日にちについてご相談を承りたく、このトークにご返信いただけますでしょうか。'],
+  ['お受け取り日時のご相談','お受け取り日時についてご相談がございます。ご都合のよいお日にちとお時間を、このトークにてお知らせいただけますでしょうか。'],
+  ['ご注文内容の確認','ご注文内容について確認させていただきたいことがございます。お手数ですが、このトークにご返信をお願いいたします。'],
+  ['ご来店予定時刻を過ぎた場合','ご来店予定時刻を過ぎましたので、ご連絡いたしました。ご到着の目安をこのトークにてお知らせいただけますと幸いです。行き違いの際はご容赦ください。']
+];
+// 台帳を更新した時だけ履歴を番号別に分ける。全予約を表示しても、毎回全履歴を走査しない。
+const contactCache=new WeakMap();
+function contactIndex(snapshot){
+  if(!contactCache.has(snapshot)){
+    const byNumber=new Map();
+    contactCache.set(snapshot,byNumber);
+    for(const h of [...(snapshot.contacts||[])].reverse()){
+      if(!byNumber.has(h.number))byNumber.set(h.number,[]);
+      byNumber.get(h.number).push(h);
+    }
+  }
+  return contactCache.get(snapshot);
+}
+function contactActions(o){
+  const history=contactIndex(db).get(o.id)||[];
+  const states={pending:'送信待ち',accepted:'LINE受付済み（到達未確認）',expired:'期限経過',failed:'送信失敗',obsolete:'予約更新により停止'};
+  const logs=history.length?`<details class="contact-log"><summary>LINE連絡履歴　${history.length}件　${states[history[0].state]}</summary>
+    ${history.map(h=>`<p class="small">${esc(h.at.replace('T',' '))}　${states[h.state]}</p><p class="contact-text">${esc(h.text)}</p>`).join('')}</details>`:'';
+  return (o.closed?'':button('contact','LINEでご連絡','link',o.id))+logs;
+}
+function composeContact(o,body='',template=0){
+  const v=o.request||o.live;
+  const phone=p=>!p?'未登録':p===dummyPhone?'試験用の番号':`<a href="tel:${esc(p)}">${esc(p)}</a>`;
+  // 変更申請中は確定分と希望分の連絡先を混同しない。通常の一覧・印刷には番号を出さない。
+  const phones=o.request&&o.live&&o.live.phone!==o.request.phone?
+    '確定分　'+phone(o.live.phone)+'<br>変更希望分　'+phone(o.request.phone):phone(v.phone);
+  popup('LINEでご連絡',`<div><b>予約番号 ${o.id}　${esc(v.alias)} 様</b>
+    <p class="small">緊急連絡先　${phones}</p></div>
+    <label>定型文<select id="contact-template">${contactTemplates.map(([label],i)=>`<option value="${i}" ${template===i?'selected':''}>${label}</option>`).join('')}</select></label>
+    <label>ご連絡内容<textarea id="contact-body" maxlength="500" rows="5" required>${esc(body)}</textarea></label>
+    <small>予約番号と受取日時は自動で入ります。返信はThe TEAの公式LINEでご確認ください。</small>
+    ${db.notify?'':'<p class="notice">配信停止中です。文面の確認までお試しいただけます。</p>'}`,'previewContact','文面を確認する',o.id);
+  // 画面の再読込が裏で進んでも、開いた時点の版で確認する。
+  command={op:'contact',id:o.id,rev:o.rev,version:db.seq};
+}
+function previewContact(o){
+  ensure(command?.id===o.id&&command.rev===o.rev&&command.version===db.seq,'台帳が更新されました。ご予約を改めてご確認ください。');
+  const body=$('contact-body').value,template=Number($('contact-template').value);
+  const text=contactText(o,body);
+  const send=!!db.notify;
+  command={...command,text:body,key:crypto.randomUUID()};
+  popup('送信内容のご確認',`<p>宛先　予約 ${o.id}　${esc((o.request||o.live).alias)} 様</p>
+    <div class="contact-text notice">${esc(text)}</div>
+    ${send?'<small>このご予約のお客様お一人に送信します。</small>':'<p>配信停止中のため、送信されません。</p>'}
+    ${button('editContact','文面を編集する','link',o.id)}`,send?'execute':'','LINEで送信する');
+  $('prompt').dataset.template=template;
+}
 function ledgerAction(op,id){
-  if(op==='tab'){tab=id;render(true);void remote?.sync();return}
+  if(op==='tab'){orderSearch='';tab=id;render(true);void remote?.sync();return}
   if(op==='pickDay'){selectDay(id);void remote?.sync();return}
   if(op==='month'){
     const d=new Date(month+'-01T00:00Z');d.setUTCMonth(d.getUTCMonth()+Number(id));
@@ -598,6 +695,9 @@ function ledgerAction(op,id){
   if(catalogOps.includes(op))return editMenu(op,id);
   const o=db.orders.find(x=>x.id===id);
   if(!o)return;
+  if(op==='contact')return composeContact(o);
+  if(op==='previewContact')return previewContact(o);
+  if(op==='editContact')return composeContact(o,command.text,Number($('prompt').dataset.template));
   const cmd={op,id,rev:o.rev};
   if(op==='approve'){
     const changed=o.request.lines.some(l=>!sameFood(l.food,db.menu.find(p=>p.sku===l.sku)?.food));
@@ -625,6 +725,12 @@ function readStaffFields(c){
 }
 document.addEventListener('change',e=>{
   const t=e.target;
+  if(page==='admin'&&t.id==='contact-template'){
+    const area=$('contact-body'),body=contactTemplates[Number(t.value)][1];
+    if(!area.value.trim()||contactTemplates.some(([,text])=>text===area.value))area.value=body;
+    else if(body){area.value=area.value+'\n'+body}
+    area.focus();
+  }
   if(page==='admin'&&t.id==='adminDay'&&valid(t.value)){
     selectDay(t.value);
     void remote?.sync();
@@ -652,7 +758,7 @@ function toast(msg){
 function fresh(v=null,order=null){
   editing=order?{id:order.id,rev:order.rev}:null;
   sendKey=crypto.randomUUID();
-  draft={day:v?.day??(open(day,now)&&!closedOn(db,day)?day:firstAvailable(db,now)),time:v?.time??'15:00',alias:v?.alias??'',note:v?.note??'',qty:{}};
+  draft={day:v?.day??(open(day,now)&&!closedOn(db,day)?day:firstAvailable(db,now)),time:v?.time??'15:00',alias:v?.alias??'',phone:db.testPhone?dummyPhone:v?.phone??'',note:v?.note??'',qty:{}};
   if(v)for(const l of v.lines)draft.qty[l.sku]=l.qty;
 }
 if(!remote)pilot.load();
@@ -680,7 +786,7 @@ function foodInfo(items,title='原材料・アレルゲン・消費期限・保�
     </details>`;
 }
 function details(v,review=false){
-  return `<h3>${dateText(v.day)}　${v.time}</h3><p>お名前　${esc(v.alias)} 様</p>${lines(v)}${foodInfo(v.lines,review?undefined:'お申し込み時の商品情報')}${v.note?`<p>ご要望　${esc(v.note)}</p>`:''}`;
+  return `<h3>${dateText(v.day)}　${v.time}</h3><p>お名前　${esc(v.alias)} 様</p>${review?'<p>お電話番号　'+esc(v.phone)+'</p>':''}${lines(v)}${foodInfo(v.lines,review?undefined:'お申し込み時の商品情報')}${v.note?`<p>ご要望　${esc(v.note)}</p>`:''}`;
 }
 function record(o,admin=false){
   const v=o.live||o.request||o.archive;
@@ -701,7 +807,7 @@ function record(o,admin=false){
   ${o.request?`<div class="proposal"><b>${o.live?(admin?'変更のご希望':'変更のお申し込み'):(admin?'お申し込み内容':'ご予約のお申し込み')}</b>${admin?'':`<p>${o.live?'変更が確定するまでは、当初のご予約が有効です。':'当店にて内容を確認しております。ご予約はまだ確定しておりません。'}</p>`}${details(o.request)}${admin?'':pickupNotice(o.request,true)}</div>`:''}
   ${o.reason&&admin?'<p>見送り理由　'+esc(o.reason)+'</p>':''}
   ${!admin&&o.live&&o.declined?'<p class="warning">申し訳ございません。今回は変更を承れませんでした。当初のご予約はそのまま有効です。</p>':''}
-  ${acts}</article>`;
+  ${acts}${admin?contactActions(o):''}</article>`;
 }
 function render(top=false){
   $('paper').replaceChildren();
@@ -740,6 +846,7 @@ async function execute(){
   }
   save();modal.close();render(true);
   const messages={
+    contact:'LINEの送信を受け付けました。履歴で状況をご確認ください。',
     setClosure:c.closed?'休業日を設定しました。':'休業日を解除しました。',
     apply:'ご予約のお申し込みを受け付けました。',modify:'変更のお申し込みを受け付けました。',
     cancel:'ご予約を取り消しました。',withdraw:'変更のお申し込みを取り下げました。',
@@ -777,13 +884,14 @@ document.addEventListener('invalid',e=>{
   const t=e.target;
   const help={
     alias:'お受け取りの際のお名前をご入力ください。',
+    phone:'ご連絡の取れるお電話番号をご入力ください。',
     pick:'受付期間内でお受け取り日をお選びください。',
     when:'ご来店予定時刻は'+firstPickup+'〜'+lastPickup+'の間でお選びください。',
     item:'商品名をご入力ください。',price:'単価は1円以上の整数でご入力ください。',
     from:'販売開始日をお確かめください。',to:'販売終了日をお確かめください。',
     dateTime:'試験日時は2026年12月1日から2027年2月28日の間でお選びください。'
   };
-  if(help[t.id])t.setCustomValidity(help[t.id]);
+  if(help[t.id]&&!t.validity.customError)t.setCustomValidity(help[t.id]);
 },true);
 document.addEventListener('input',e=>e.target.setCustomValidity?.(''),true);
 // 確認画面のEnterでブラウザが既定のフォーム送信をしないようにする。

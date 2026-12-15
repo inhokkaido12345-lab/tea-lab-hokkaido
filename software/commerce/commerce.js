@@ -105,6 +105,25 @@ function checkText(s,n,required=true){
   ensure(typeof s==='string' && s.trim().length<=n && (!required||s.trim()),'ご入力の内容と文字数をお確かめください。');
   return s.trim();
 }
+// 国内は市外局番から、海外は国番号から。数値型に変換すると先頭の0が失われる。
+// 試験台帳では架空の固定値だけを許可し、営業用にはその値を保存させない。
+const dummyPhone='00000000000';
+function phoneNumber(raw,test=false){
+  const number=typeof raw==='string'&&raw.length<=40?raw.normalize('NFKC').replace(/[\s()‐‑–—ー−-]/g,''):'';
+  if(test){
+    ensure(number===dummyPhone,'試験用の電話番号をご利用ください。画面の更新をお願いいたします。');
+  }else{
+    ensure(/^0[1-9]\d{8,9}$|^\+[1-9]\d{7,14}$/.test(number),'お電話番号を市外局番からご入力ください。海外の番号には「+」と国番号をお付けください。');
+  }
+  return number;
+}
+// 送信先と日時は予約から復元する。ニックネームや電話番号を本文に自動挿入しない。
+function contactText(o,body){
+  ensure(typeof body==='string'&&body.trim()&&body.length<=500,'ご連絡内容を500文字以内でご入力ください。');
+  const stamp=v=>v.day+' '+v.time;
+  const times=[o.live?'確定日時　'+stamp(o.live):'',o.request?'ご希望日時　'+stamp(o.request):''].filter(Boolean);
+  return ['The TEA　ココノススキノ店','予約番号 '+o.id,...times,'',body.trim()].join('\n');
+}
 // 味ごとの保存名・表示名・文字数。空欄は未登録であり、アレルゲンなしを意味しない。
 const foodFields=[
   ['ingredients','原材料',500],['allergens','アレルゲン',160],
@@ -131,7 +150,7 @@ function quote(db,r,now){
     return {sku,qty,price,item:p.item,flavor:p.flavor,...(p.food?{food:{...p.food}}:{})};
   });
   ensure(Number.isSafeInteger(amount({lines})),'合計金額を計算できませんでした。ご希望の個数をお確かめください。');
-  return {day:r.day,time:r.time,alias:checkText(r.alias,24),note:checkText(r.note??'',160,false),lines};
+  return {day:r.day,time:r.time,alias:checkText(r.alias,24),phone:phoneNumber(r.phone,db.testPhone),note:checkText(r.note??'',160,false),lines};
 }
 const catalogOps=['product','addItem','addFlavor','removeItem','removeFlavor','restore','setClosure'];
 
@@ -211,6 +230,10 @@ const commerceConnection=(()=>{
     }
   }
   function accept(out){
+    if(rehearsal&&!staffPage&&!out.db.testPhone){
+      halt('試験用のお電話番号を確認できませんでした。再読み込みをお願いいたします。');
+      throw Error('試験環境をご確認ください。');
+    }
     db=out.db;now=db.now;lastRead=Date.now();failed=false;needsRefresh=false;
     return out;
   }
@@ -347,7 +370,10 @@ function shopPage(){
   <small>お受け取り時間　${firstPickup}〜${lastPickup}</small><div id="limit" aria-live="polite">${pickupNotice(draft)}</div>
   <div id="choices">${menu.html}</div>
   <div id="mini">${miniCart(v)}</div></section><aside class="plate stack sticky" id="receipt"><h2>ご予約内容</h2><div id="summary">${summary(v)}</div>
-  <label>お名前<input id="alias" maxlength="24" required placeholder="ニックネームでも承ります" value="${esc(draft.alias)}" autocomplete="off"></label>
+  <label>お名前（ニックネーム可）<input id="alias" maxlength="24" required placeholder="お受け取りの際のお名前" value="${esc(draft.alias)}" autocomplete="off"></label>
+  <div><label for="phone">お電話番号${db.testPhone?'（試験用）':''}</label>
+  <input type="tel" id="phone" maxlength="40" required aria-describedby="phoneHelp" value="${esc(draft.phone)}" ${db.testPhone?'readonly autocomplete="off"':'autocomplete="tel"'}>
+  <small id="phoneHelp">${db.testPhone?'試験中は架空の番号を使用しております。':'ご予約に関する緊急のご連絡にのみ使用いたします。海外の番号は「+」と国番号からご入力ください。'}</small></div>
   <div><label for="note">ご要望（任意）</label>
   <textarea id="note" aria-describedby="noteHelp" rows="2" maxlength="160" placeholder="お飲み物のご希望など">${esc(draft.note)}</textarea>
   <small id="noteHelp">お飲み物の代金は別途頂戴いたします。</small></div>
@@ -438,7 +464,7 @@ document.addEventListener('input',e=>{
     if(!Number.isSafeInteger(n)||n<0){t.setCustomValidity('個数は0以上の整数でご入力ください。');return;}
     updateQty(t,n);
   }
-  if(t.id==='alias'||t.id==='note')draft[t.id]=t.value;
+  if(t.id==='alias'||t.id==='phone'||t.id==='note')draft[t.id]=t.value;
   if(t.id==='when'){draft.time=t.value;$('limit').innerHTML=pickupNotice(draft);}
 });
 document.addEventListener('change',e=>{
@@ -452,7 +478,9 @@ document.addEventListener('change',e=>{
 document.addEventListener('submit',e=>{
   if(e.target.id!=='cart')return;
   try{
-    const data=quote(db,{...draft,day:$('pick').value,time:$('when').value,lines:selection()},now);
+    try{phoneNumber($('phone').value,db.testPhone)}
+    catch(error){$('phone').setCustomValidity(error.message);$('phone').reportValidity();return}
+    const data=quote(db,{...draft,phone:$('phone').value,day:$('pick').value,time:$('when').value,lines:selection()},now);
     const old=editing&&db.orders.find(x=>x.id===editing.id);
     const cutoff=old?[deadline(old),end(data.day)].sort()[0]:end(data.day);
     confirmCommand({op:editing?'modify':'apply',...editing,data,key:sendKey},editing?'変更内容のご確認':'ご予約内容の確認',details(data,true)+pickupNotice(data)+'<small>変更・取り消しは'+dateText(cutoff.slice(0,10))+' '+cutoffTime+'まで承ります。焼き菓子はチェックイン割引の対象外です。</small>'+(remote?'':'<small>試作版のため、実際のご予約は承っておりません。</small>'),editing?'変更を申し込む':'予約を申し込む');
@@ -480,7 +508,7 @@ function toast(msg){
 function fresh(v=null,order=null){
   editing=order?{id:order.id,rev:order.rev}:null;
   sendKey=crypto.randomUUID();
-  draft={day:v?.day??(open(day,now)&&!closedOn(db,day)?day:firstAvailable(db,now)),time:v?.time??'15:00',alias:v?.alias??'',note:v?.note??'',qty:{}};
+  draft={day:v?.day??(open(day,now)&&!closedOn(db,day)?day:firstAvailable(db,now)),time:v?.time??'15:00',alias:v?.alias??'',phone:db.testPhone?dummyPhone:v?.phone??'',note:v?.note??'',qty:{}};
   if(v)for(const l of v.lines)draft.qty[l.sku]=l.qty;
 }
 if(!remote)pilot.load();
@@ -508,7 +536,7 @@ function foodInfo(items,title='原材料・アレルゲン・消費期限・保�
     </details>`;
 }
 function details(v,review=false){
-  return `<h3>${dateText(v.day)}　${v.time}</h3><p>お名前　${esc(v.alias)} 様</p>${lines(v)}${foodInfo(v.lines,review?undefined:'お申し込み時の商品情報')}${v.note?`<p>ご要望　${esc(v.note)}</p>`:''}`;
+  return `<h3>${dateText(v.day)}　${v.time}</h3><p>お名前　${esc(v.alias)} 様</p>${review?'<p>お電話番号　'+esc(v.phone)+'</p>':''}${lines(v)}${foodInfo(v.lines,review?undefined:'お申し込み時の商品情報')}${v.note?`<p>ご要望　${esc(v.note)}</p>`:''}`;
 }
 function record(o,admin=false){
   const v=o.live||o.request||o.archive;
@@ -529,7 +557,7 @@ function record(o,admin=false){
   ${o.request?`<div class="proposal"><b>${o.live?(admin?'変更のご希望':'変更のお申し込み'):(admin?'お申し込み内容':'ご予約のお申し込み')}</b>${admin?'':`<p>${o.live?'変更が確定するまでは、当初のご予約が有効です。':'当店にて内容を確認しております。ご予約はまだ確定しておりません。'}</p>`}${details(o.request)}${admin?'':pickupNotice(o.request,true)}</div>`:''}
   ${o.reason&&admin?'<p>見送り理由　'+esc(o.reason)+'</p>':''}
   ${!admin&&o.live&&o.declined?'<p class="warning">申し訳ございません。今回は変更を承れませんでした。当初のご予約はそのまま有効です。</p>':''}
-  ${acts}</article>`;
+  ${acts}${admin?contactActions(o):''}</article>`;
 }
 function render(top=false){
   $('paper').replaceChildren();
@@ -568,6 +596,7 @@ async function execute(){
   }
   save();modal.close();render(true);
   const messages={
+    contact:'LINEの送信を受け付けました。履歴で状況をご確認ください。',
     setClosure:c.closed?'休業日を設定しました。':'休業日を解除しました。',
     apply:'ご予約のお申し込みを受け付けました。',modify:'変更のお申し込みを受け付けました。',
     cancel:'ご予約を取り消しました。',withdraw:'変更のお申し込みを取り下げました。',
@@ -605,13 +634,14 @@ document.addEventListener('invalid',e=>{
   const t=e.target;
   const help={
     alias:'お受け取りの際のお名前をご入力ください。',
+    phone:'ご連絡の取れるお電話番号をご入力ください。',
     pick:'受付期間内でお受け取り日をお選びください。',
     when:'ご来店予定時刻は'+firstPickup+'〜'+lastPickup+'の間でお選びください。',
     item:'商品名をご入力ください。',price:'単価は1円以上の整数でご入力ください。',
     from:'販売開始日をお確かめください。',to:'販売終了日をお確かめください。',
     dateTime:'試験日時は2026年12月1日から2027年2月28日の間でお選びください。'
   };
-  if(help[t.id])t.setCustomValidity(help[t.id]);
+  if(help[t.id]&&!t.validity.customError)t.setCustomValidity(help[t.id]);
 },true);
 document.addEventListener('input',e=>e.target.setCustomValidity?.(''),true);
 // 確認画面のEnterでブラウザが既定のフォーム送信をしないようにする。
