@@ -8,12 +8,12 @@
  const valid=r=>r&&Object.keys(r).sort().join(',')==='createdAt,expectedActorId,expiresAt,operationId,storeId,version'&&r.version===1&&[r.operationId,r.storeId,r.expectedActorId].every(id)&&Number.isSafeInteger(r.createdAt)&&Number.isSafeInteger(r.expiresAt)&&r.createdAt>0&&r.expiresAt===r.createdAt+7*DAY;
 
  function create(send,getSession){
-  let actor=null,identitySession=null,stopped=false,busy=false,lastNote='';
+  let actor=null,identitySession=null,stopped=false,busy=false,lastNote='',sentHere=null;
   const currentActor=()=>{if(!identitySession||getSession()!==identitySession){actor=null;identitySession=null;}return actor;};
   const host=()=>document.getElementById('operation-recovery');
   const read=()=>{const raw=g.localStorage.getItem(KEY);if(raw===null)return null;let r;try{r=JSON.parse(raw);}catch{throw Error('RECOVERY_RECEIPT_INVALID');}if(!valid(r))throw Error('RECOVERY_RECEIPT_INVALID');return r;};
   const put=r=>{g.localStorage.setItem(KEY,JSON.stringify(r));if(g.localStorage.getItem(KEY)!==JSON.stringify(r))throw Error('RECOVERY_STORAGE_UNAVAILABLE');};
-  const remove=r=>{const current=read();if(current&&JSON.stringify(current)===JSON.stringify(r))g.localStorage.removeItem(KEY);};
+  const remove=r=>{sentHere=null;const current=read();if(current&&JSON.stringify(current)===JSON.stringify(r))g.localStorage.removeItem(KEY);};
   const result=code=>({ok:false,code});
   function render(note=lastNote){
    lastNote=note;
@@ -32,11 +32,24 @@
    try{return await g.navigator.locks.request(LOCK,{mode:'exclusive'},fn);}catch{render('復旧処理を確認できません。保存済みか未確認です。新しい操作をせず結果を確認してください。');return result('RECOVERY_UNKNOWN');}
   }
   async function status(r){
-   const identity=await send('ACCOUNT',{});if(stopped)return result('PAGE_CLOSED');if(!identity.ok)return result('RECOVERY_UNKNOWN');
-   actor=identity.value.actorAccountId;identitySession=getSession();
-   if(!id(actor)||actor!==r.expectedActorId){render();return result('RECOVERY_ACTOR_MISMATCH');}
+   const session=getSession();
+   if(!session)return result('RECOVERY_UNKNOWN');
+   // 本ページから送った同一本人の操作だけ、本人確認専用の往復を省く。
+   // 保存情報は権限の証明にしない。STATUSは毎回公式の本人・店舗権限・原簿を検査する。
+   if(sentHere!==JSON.stringify(r)||currentActor()!==r.expectedActorId){
+    let identity=await send('ACCOUNT',{recoveryIdentityOnly:true},session);
+    if(stopped)return result('PAGE_CLOSED');
+    if(getSession()!==session)return result('RECOVERY_UNKNOWN');
+    // 旧版が署名付きで入力形式を拒否した場合だけ従来の照会を使う。
+    if(!identity.ok&&identity.code==='INVALID_REQUEST')identity=await send('ACCOUNT',{},session);
+    if(stopped)return result('PAGE_CLOSED');
+    if(!identity.ok||getSession()!==session)return result('RECOVERY_UNKNOWN');
+    actor=identity.value.actorAccountId;identitySession=session;
+    if(!id(actor)||actor!==r.expectedActorId){render();return result('RECOVERY_ACTOR_MISMATCH');}
+   }
    const input={version:1,operationId:r.operationId,storeId:r.storeId,expectedActorId:r.expectedActorId};
-   const reply=await send('STATUS',input,identitySession),v=reply.value;if(stopped)return result('PAGE_CLOSED');
+   const reply=await send('STATUS',input,session),v=reply.value;if(stopped)return result('PAGE_CLOSED');
+   if(getSession()!==session||JSON.stringify(read())!==JSON.stringify(r))return result('RECOVERY_UNKNOWN');
    if(!reply.ok||!v||Object.keys(v).sort().join(',')!=='canCreateReplacement,expectedActorId,operationId,status,storeId,version'||Object.entries(input).some(([k,value])=>v[k]!==value)||v.canCreateReplacement!==false||!['SAVED','UNKNOWN'].includes(v.status)){render('保存結果を確認できません。操作は再送していません。');return result('RECOVERY_UNKNOWN');}
    if(v.status==='UNKNOWN'){render('保存済みか確定できません。未保存ではありません。新しい操作をせず、管理者に確認してください。');return result('RECOVERY_UNKNOWN');}
    remove(r);g.TlhInventoryView?.recoveryResolved?.();g.TlhInventoryView?.invalidate?.();render('保存済みを確認しました。再送せず「最新の記録を読む」で内容を確認してください。');return {...result('RECOVERY_SAVED'),recovered:{operationId:r.operationId,storeId:r.storeId}};
@@ -53,13 +66,16 @@
    actor=currentActor();
    if(!id(actor)||!id(input.operationId)||!id(input.storeId)){render('保存先の本人確認用APIが未接続です。保存は送信していません。管理者に配布版を確認してください。ログイン・読取はできます。');return result('RECOVERY_IDENTITY_UNAVAILABLE');}
    const now=Date.now();r={version:1,operationId:input.operationId,storeId:input.storeId,expectedActorId:actor,createdAt:now,expiresAt:now+7*DAY};
-   try{put(r);}catch{render('復旧情報を保存できないため、操作を送信していません。');return result('RECOVERY_STORAGE_UNAVAILABLE');}
+   try{put(r);sentHere=JSON.stringify(r);}catch{render('復旧情報を保存できないため、操作を送信していません。');return result('RECOVERY_STORAGE_UNAVAILABLE');}
    try{const reply=await send('COMMAND',input,identitySession);if(stopped)return result('PAGE_CLOSED');const proof=reply.rejection,rejected=!reply.ok&&proof&&Object.keys(proof).sort().join(',')==='expectedActorId,operationId,status,storeId,version'&&proof.version===1&&proof.operationId===r.operationId&&proof.storeId===r.storeId&&proof.expectedActorId===r.expectedActorId&&proof.status==='REJECTED_BEFORE_WRITE';if(reply.ok&&reply.value?.operationId===input.operationId||rejected){remove(r);render('');return reply;}render('保存結果が未確認です。再送せず結果を確認してください。');return result('RECOVERY_UNKNOWN');}
    catch{render('保存結果が未確認です。再送せず結果を確認してください。');return result('RECOVERY_UNKNOWN');}
   });}
-  g.addEventListener('storage',e=>{if(e.key===KEY)render();});
-  g.addEventListener('pagehide',()=>{stopped=true;actor=null;identitySession=null;host()?.replaceChildren();});render();
-  return Object.freeze({execute,check,hasPendingReceipt:()=>{try{return busy||Boolean(read());}catch{return true;}},observeAccount:value=>{actor=id(value)?value:null;identitySession=actor?getSession():null;render();}});
+  g.addEventListener('storage',e=>{if(e.key===KEY||e.key===null){sentHere=null;render();}});
+  g.addEventListener('pagehide',()=>{stopped=true;actor=null;sentHere=null;identitySession=null;host()?.replaceChildren();});render();
+  return Object.freeze({execute,check,hasPendingReceipt:()=>{try{return busy||Boolean(read());}catch{return true;}},observeAccount:value=>{
+   if(value!==actor||getSession()!==identitySession)sentHere=null;
+   actor=id(value)?value:null;identitySession=actor?getSession():null;render();
+  }});
  }
  g.TlhInventoryOperationRecovery=Object.freeze({create});
 })(window);

@@ -170,7 +170,15 @@ globalThis.TlhInventoryStatus=Object.freeze({show:message});
 // Common navigation receives a boolean only, never receipt, payload or identity.
 globalThis.TlhInventoryNavigation=Object.freeze({canLeave:()=>!busy&&!pending&&globalThis.TlhInventory?.hasPendingReceipt?.()!==true});
 /** 通信中・読込未完了・結果不明を分ける。失敗後の再読取は必ず押せるようにする。 */
-function lock(value){busy=value;const receiptPending=globalThis.TlhInventory?.hasPendingReceipt?.()===true;$('status').setAttribute('aria-busy',String(value));for(const b of document.querySelectorAll('button,input,select,textarea')){
+function lock(value){
+ busy=value;$('status').setAttribute('aria-busy',String(value));
+ syncControlLocks(document,value);
+}
+// 開いた詳細に後から追加するボタンにも、保存中・結果未確認の制限を適用する。
+// 部分描画のときは新しい範囲だけを調べ、画面全体のロック状態は変えない。
+function syncControlLocks(root,value){
+ const receiptPending=globalThis.TlhInventory?.hasPendingReceipt?.()===true;
+ for(const b of root.querySelectorAll('button,input,select,textarea')){
  const recovery=['retry','refresh','line-login'].includes(b.id)||['login','retry','refresh','command-status'].includes(b.dataset.recovery);
  b.disabled=value||(!view&&!recovery&&!b.dataset.tab&&!b.dataset.tenant)||(Boolean(pending)&&!recovery)||(receiptPending&&!recovery&&!b.dataset.tab);
 }}
@@ -515,10 +523,28 @@ function layoutReliabilityRows(rows){
  }
 }
 function renderDailyTasks(card,item){
- const g=item.guidance||{},f=item.forecast||{},rating=confirmedReliability(item);
  const box=el('details','','daily-tasks level-journey');box.append(el('summary','レベルを上げるには？'));box.setAttribute('aria-label','レベルを上げるには？');
- if(rating)box.append(el('p','LEVEL'+rating.level+' ／ '+rating.total+'条件中'+rating.level+'達成','level-current'));
  const feedback=el('div','','quest-feedback');feedback.hidden=true;feedback.setAttribute('role','status');card.append(feedback);
+ card.append(box);
+ // 星・残量・発注警告・保存通知は一覧に必要。閉じた7条件の説明だけを初回展開まで待つ。
+ // ネイティブの開閉通知がない環境では従来どおり本文を作る。
+ if(!('open' in box)||!('ontoggle' in box)){renderLevelDetails(box,item,card);return;}
+ const summary=box.children[0];
+ const mount=()=>{
+  // toggle は後から届く。更新・ログアウト・店舗切替前のカードを復元しない。
+  if(box.hidden||!view||itemsById.get(item.id)!==item||stockCards.get(item.id)!==card||box.children[0]!==summary)return;
+  renderLevelDetails(box,item,card);
+  summary.onclick=null;
+  box.ontoggle=null;
+  syncControlLocks(box,busy);
+ };
+ // クリックとキーボード操作では開く瞬間に本文を揃える。open 属性の変更も拾う。
+ summary.onclick=()=>{if(!box.open)mount();};
+ box.ontoggle=()=>{if(box.open)mount();};
+}
+function renderLevelDetails(box,item,card){
+ const g=item.guidance||{},f=item.forecast||{},rating=confirmedReliability(item);
+ if(rating)box.append(el('p','LEVEL'+rating.level+' ／ '+rating.total+'条件中'+rating.level+'達成','level-current'));
  box.append(el('p',rating?'点灯＝達成、黒星＝未達・未評価。条件と同じ数の星です。':item.reliability?'評価を確認できません。LEVEL 0とは扱いません。':'評価データが未提供です。旧バックエンドでは星を判定できません。','row-legend'));
  const rows=el('div','','level-rows');
  const benefit=label=>el('p',{'規格と単位を実物で確認':'「1袋」を実際の重さに正しく換算できているか？','製造元と仕入先を登録':'誰が作っていて、どこから仕入れるか分かる？','棚卸':'いま店にある量を、数字で確かめられるか？','消費速度':'このペースで使うと、あと何日持つか？','実績納期':'切らさないために、何日前に発注すればいいか？','予測と実物の一致':'本当に消費速度が合っていたのか？','欠品を防ぐ補充':'一定期間、在庫切れなく仕入れられたか？'}[label],'condition-benefit');
@@ -620,7 +646,7 @@ function renderDailyTasks(card,item){
  const detail=el('details','','level-conditions');
  if(rating){/* Reasons are already adjacent to each condition. */}
  else{detail.append(el('summary','未判定の理由'),el('p',g.evaluation?.reason==='FLAGGED_INPUT_HISTORY'?'試験・初期化・転記由来の履歴があります。':'在庫基準・入荷・消費・単位の由来と、実数との継続照合は未評価です。'),el('p','評価データを確認できるまで星は表示しません。'));}if(!rating)box.append(detail);
- if(item.forecast)renderConsumption(box,item);card.append(box);
+ if(item.forecast)renderConsumption(box,item);
 }
 function renderAttributeLevel(node,item){
  const data=item?.guidance?.attributes;if(!data)return;
