@@ -592,7 +592,7 @@ function catalogPage(){
   return `<section class="catalog stack">
     <div class="between"><h2>商品設定</h2>${button('addItem','＋ 商品を追加','primary')}</div>
     <small>${dateText(today)}時点の販売状況です。予約画面には、お受け取り日にご用意できる商品が表示されます。</small>
-    ${groups(current)||(!ended.length?'<p>登録済みの商品はございません。「商品を追加」からご登録ください。</p>':'')}
+    ${groups(current)||(!ended.length?`<p>登録済みの商品はございません。${db.frozen?'閲覧専用のため、商品は登録できません。':'「商品を追加」からご登録ください。'}</p>`:'')}
     ${ended.length?`<details id="ended"><summary>販売終了（${ended.length}件）</summary>${groups(ended)}</details>`:''}
     ${removed.length?`<details id="removed"><summary>削除済み（${removed.length}件）</summary>${removed.map(p=>`<div class="variant"><span>${esc(p.item)}　${esc(p.flavor)}　${yen(p.price)}</span>${button('restore','復元','',p.sku)}</div>`).join('')}</details>`:''}
   </section>`;
