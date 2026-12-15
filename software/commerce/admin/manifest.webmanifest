@@ -1,0 +1,16 @@
+{
+  "start_url": "./",
+  "scope": "./",
+  "name": "The TEA 予約台帳",
+  "short_name": "予約台帳",
+  "description": "The TEA の店舗スタッフ用。予約の承認、仕込みと受け渡し、商品設定を行います。",
+  "lang": "ja",
+  "display": "standalone",
+  "background_color": "#f7f2ea",
+  "theme_color": "#362318",
+  "icons": [
+    {"src": "ledger-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "ledger-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "ledger-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

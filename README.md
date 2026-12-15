@@ -1497,6 +1497,8 @@ D8は**診断用**であり、管理者表示を今後の書込APIの認可代�
 
 ## 焼き菓子予約の実機試験
 
+店舗スタッフは [管理入口](https://tealabhokkaido.com/software/commerce/admin/) をブラウザで開き、ログイン前に「The TEA 予約台帳」をアプリとして追加できる。iPhone・iPadはSafariの共有メニューで「ホーム画面に追加」を選ぶ。アプリの範囲は `software/commerce/admin/` 内に限定する。管理入口の通信断には再読み込みを案内し、予約や認証情報はService Workerに保存しない。権限確認と通信は引き続き必要。お客様用と認証復帰用のページには設定を付けない。
+
 software/commerce/ はThe TEAのLINEから開く試験画面。店舗用は [予約台帳](https://tealabhokkaido.com/software/commerce/admin/) から入り、既存の従業員用LIFFの下にある software/worktime/commerce/ を通って同じタブで台帳を表示する。実際の注文は受け付けない。
 
 画面の変更はTLH Commerceのソース側で行う。Node.js 24で `node --test` の後、`node scripts/build-gas.mjs` に予約専用のLIFF IDとウェブアプリURLの順で渡す。生成した dist/site/software/commerce/ と dist/site/software/worktime/commerce/ をそれぞれ同じパスに配置し、Google用コード、店舗許可、台帳と認証情報は含めない。試験用の店舗画面で「予約サーバーの接続を確認」を押すと、ログイン前の要求が拒否されることを確認できる。
