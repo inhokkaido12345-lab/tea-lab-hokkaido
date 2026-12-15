@@ -11,7 +11,7 @@ test('在庫PWAは独自ドメイン・WorkTimeのscope外で独立した起動�
   assert.equal(manifest.display,'standalone');assert.equal(manifest.icons.length,2);
   const html=read('index.html');
   assert.match(html,/manifest.webmanifest/);assert.match(html,/LINEでログイン/);
-  for(const file of ['employee-transport.js','config.js','app.js'])assert.ok(html.includes(file));
+  for(const file of ['employee-login-same-tab.js','employee-transport-same-tab.js','config.js','app-same-tab.js'])assert.ok(html.includes(file));
   assert.match(read('config.js'),/2011940133-JXUDzLnG/);
   assert.match(read('config.js'),/https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec/);
 });
@@ -47,7 +47,10 @@ test('WorkTimeの範囲と重ならず、旧入口は転送のみ',()=>{
  assert.equal(own.scope.startsWith(worktime.scope),false);
  const legacy=readFileSync(new URL('../workforce/inventory/index.html',import.meta.url),'utf8');
  assert.ok(legacy.includes('url=/software/inventory/'));assert.doesNotMatch(legacy,/rel="manifest"/);
- assert.match(read('index.html'),/employee-login.js/);assert.doesNotMatch(read('index.html'),/liff\/edge/);
+ assert.match(read('index.html'),/employee-login-same-tab\.js/);
+ assert.doesNotMatch(read('index.html'),/employee-login\.js|target="_blank"/);
+ assert.doesNotMatch(read('employee-login-same-tab.js'),/\b(?:global|window)\.open\(/);
+ assert.doesNotMatch(read('index.html'),/liff\/edge/);
  assert.doesNotMatch(read('employee-login.js'),/localStorage\.|sessionStorage\./);
  assert.doesNotMatch(read('app.js'),/発注から到着まで（日）/);
 });
@@ -76,7 +79,7 @@ test('WorkTimeと同じ要確認表示に固定コードと対処操作を添え
  assert.match(html,/id="status-detail"/);assert.match(html,/role="alert"/);
  assert.match(app,/statusGuides/);assert.match(app,/確認コード：/);assert.match(app,/TENANT_SAVE_UNKNOWN/);
  assert.match(app,/同じ操作を再確認/);assert.match(css,/\.status-needs-action/);assert.match(css,/⚠ 要確認/);
- assert.match(html,/app\.js\?v=[a-f0-9]{12}/);assert.match(html,/JS_START_FAILED/);
+ assert.match(html,/app-same-tab\.js\?v=[a-f0-9]{12}/);assert.match(html,/JS_START_FAILED/);
 });
 
 test('在庫の再ログインを無効化せず、Core失敗を期限切れと断定しない',()=>{

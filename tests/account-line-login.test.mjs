@@ -44,11 +44,18 @@ test('two-stage same-tab return restores only known signup/invite hints and neve
   await back.events('pagehide');assert.equal(back.api.getToken(),null);
  }
 });
-test('unverified mobile/standalone/LINE-in-app stay on legacy broker; storage does not fake success',async()=>{
+test('mobile, standalone and LINE return to the same tab; blocked storage never opens a popup',async()=>{
  for(const options of [{ua:'Android Mobile'},{ua:'Windows NT Line/15'},{mode:'standalone'},{mode:'minimal-ui'},{ua:'unknown'}]){
-  const f=page(entry,options);assert.equal(f.api.usePopup,true);await f.api.login();assert.equal(f.popups,1);assert.equal(f.navigation.length,0);
+  const f=page(entry,options);
+  assert.equal(f.api.usePopup,false);assert.equal(await f.api.login(),'redirecting');
+  assert.equal(f.popups,0);assert.equal(f.navigation.length,1);
+  assert.equal(new URL(f.navigation[0]).pathname,callback);
+  const back=page(f.navigation[0],{...options,storage:f.storage,liff:{isInClient:()=>options.ua?.includes('Line/')===true}});
+  assert.equal(await back.api.resume(),'ready');assert.equal(back.path,entry);
+  assert.equal(back.api.getToken(),proof);assert.equal(back.popups,0);
+  assert.equal(f.storage.has(key),false);
  }
- const blocked=page(entry,{skipSet:true});await assert.rejects(blocked.api.login(),/ACCOUNT_LOGIN_UNAVAILABLE/);assert.equal(blocked.navigation.length,0);
+ const blocked=page(entry,{skipSet:true});await assert.rejects(blocked.api.login(),/ACCOUNT_LOGIN_UNAVAILABLE/);assert.equal(blocked.navigation.length,0);assert.equal(blocked.popups,0);
 });
 test('cancellation known correct intent, wrong page/duplicate/frame/replay never authenticate',async()=>{
  const a=page(entry+'?service=inventory');await a.api.login();const url=a.navigation[0];
