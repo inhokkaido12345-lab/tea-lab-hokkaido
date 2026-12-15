@@ -99,6 +99,14 @@ button[aria-busy="true"]{opacity:1;cursor:progress}
 details{margin-top:10px}
 summary{cursor:pointer;color:var(--mute);font-size:13px}
 details p{font-size:13px;padding:8px 0}
+#food-editor{margin:0}
+#food-editor .stack{margin-top:10px;gap:9px}
+#food-editor textarea{resize:vertical}
+.food-info summary,#food-editor summary{padding-block:7px;color:var(--ink)}
+.food-info section{padding:12px 0;border-top:1px solid var(--line)}
+.food-info dl{display:grid;grid-template-columns:6em minmax(0,1fr);gap:6px 10px;margin:8px 0 0;font-size:13px}
+.food-info dt{color:var(--mute)}
+.food-info dd{margin:0;white-space:pre-wrap}
 .total{border-top:1px solid var(--ink);padding-top:10px;margin-top:10px}
 .total strong{font:600 22px/1.4 var(--sans)}
 .lines{padding:10px 0}

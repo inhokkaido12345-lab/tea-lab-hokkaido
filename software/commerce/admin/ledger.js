@@ -97,19 +97,29 @@ function checkText(s,n,required=true){
   ensure(typeof s==='string' && s.trim().length<=n && (!required||s.trim()),'ご入力の内容と文字数をお確かめください。');
   return s.trim();
 }
+// 味ごとの保存名・表示名・文字数。空欄は未登録であり、アレルゲンなしを意味しない。
+const foodFields=[
+  ['ingredients','原材料',500],['allergens','アレルゲン',160],
+  ['shelfLife','消費期限',100],['storage','保存方法',160]
+];
+function sameFood(a,b){
+  return foodFields.every(([key])=>(a?.[key]??'')===(b?.[key]??''));
+}
 // 確認画面で見積もり、受信時に再計算する。端末から送られた商品名や合計は採用しない。
 function quote(db,r,now){
   ensure(open(r.day,now),'ご予約は、お受け取り日の1か月前から'+leadDays+'日前の'+cutoffTime+'まで承ります。');
   ensure(validPickup(r.time),'お受け取りの時刻は'+firstPickup+'〜'+lastPickup+'の間でお選びください。');
   ensure(Array.isArray(r.lines)&&r.lines.length,'ご希望のお菓子をお選びください。');
   const seen=new Set();
-  const lines=r.lines.map(({sku,price,qty})=>{
+  const lines=r.lines.map(({sku,price,qty,food})=>{
     const p=db.menu.find(x=>x.sku===sku);
     ensure(p&&sells(p,r.day)&&!seen.has(sku),'ご指定の日にご用意できない商品、または重複した商品がございます。内容をお確かめください。');
     ensure(price===p.price,'価格が変更されました。恐れ入りますが、もう一度お選びください。');
     ensure(Number.isSafeInteger(qty)&&qty>0,'個数は1以上の整数でご入力ください。');
     seen.add(sku);
-    return {sku,qty,price,item:p.item,flavor:p.flavor};
+    // 確認後にレシピ等が変わった場合は再確認を求め、予約には店舗側の値を残す。
+    ensure(sameFood(food,p.food),'商品情報が更新されました。前の画面に戻り、「更新する」を押して内容をお確かめください。');
+    return {sku,qty,price,item:p.item,flavor:p.flavor,...(p.food?{food:{...p.food}}:{})};
   });
   ensure(Number.isSafeInteger(amount({lines})),'合計金額を計算できませんでした。ご希望の個数をお確かめください。');
   return {day:r.day,time:r.time,alias:checkText(r.alias,24),note:checkText(r.note??'',160,false),lines};
@@ -427,6 +437,11 @@ function calendar(){
   <small>「個」は製造数、「待」は未回答の件数です。</small></div>
   <div class="grid">${[...'日月火水木金土'].map(w=>'<div>'+w+'</div>').join('')}${blanks+cells}</div>`;
 }
+function foodStatus(p){
+  const missing=foodFields.filter(([key])=>!p.food?.[key]).map(([,label])=>label);
+  if(!missing.length)return '<small>商品情報　登録済み</small>';
+  return '<small class="warning">未登録　'+(missing.length===foodFields.length?'商品情報4項目':missing.join('・'))+'</small>';
+}
 function catalogPage(){
   const today=now.slice(0,10);
   const products=db.menu.map(p=>({...p,state:productState(p,today)}));
@@ -440,7 +455,7 @@ function catalogPage(){
       return `<section class="box"><div class="between"><h3>${esc(item)}</h3>
         ${controls?`<div class="actions">${button('addFlavor','＋ 味を追加','',sku)}${button('removeItem','商品を削除','danger link',sku)}</div>`:''}</div>
         ${variants.map(p=>`<div class="variant"><div><b>${esc(p.flavor)}　${yen(p.price)}</b><br><small><span class="tag ${p.state==='販売予定'?'wait':p.state==='販売中'?'':'done'}">${p.state}</span>${p.from||p.to?'　'+(p.from||'指定なし')+' 〜 '+(p.to||'指定なし'):''}</small></div>
-          <div class="actions">${button('product','編集','',p.sku)}${all.length>1?button('removeFlavor','味を削除','danger link',p.sku):''}</div></div>`).join('')}
+          <div class="actions">${foodStatus(p)}${button('product','編集','',p.sku)}${all.length>1?button('removeFlavor','味を削除','danger link',p.sku):''}</div></div>`).join('')}
         </section>`;
     }).join('');
   }
@@ -469,6 +484,10 @@ function editMenu(op,sku){
     <label>単価（円）<input id="price" type="number" min="1" step="1" value="${settings.price}" required></label>
     <details ${edit?'open':''}><summary>販売期間（受取日・任意）</summary>
     <div class="period"><label>開始日<input type="date" id="from" value="${settings.from}"></label><label>終了日<input type="date" id="to" value="${settings.to}"></label></div></details>
+    <details id="food-editor"><summary>商品情報（原材料・アレルゲン・消費期限・保存方法）</summary>
+      <div class="stack"><small>この味について、確認済みの内容をご入力ください。空欄は「未登録」と表示されます。消費期限はお受け取り日を基準にご記入ください。</small>
+      ${foodFields.map(([key,label,max])=>`<label>${label}<textarea id="${key}" rows="${key==='ingredients'?3:2}" maxlength="${max}">${esc(settings.food?.[key])}</textarea></label>`).join('')}
+      </div></details>
     <div><input type="checkbox" id="on" ${settings.on?'checked':''}><label for="on" style="display:inline">新規予約を受け付ける</label></div>`,edit?'設定を保存':'追加する');
 }
 function records(list){
@@ -546,7 +565,11 @@ function ledgerAction(op,id){
   const o=db.orders.find(x=>x.id===id);
   if(!o)return;
   const cmd={op,id,rev:o.rev};
-  if(op==='approve')return confirmCommand(cmd,'予約 '+id+' の承認',details(o.request)+'<p>仕込み日と保管場所をご確認ください。承認後、製造予定に反映されます。</p>','承認して確定');
+  if(op==='approve'){
+    const changed=o.request.lines.some(l=>!sameFood(l.food,db.menu.find(p=>p.sku===l.sku)?.food));
+    const warning=changed?'<p class="warning">お申し込み後に商品情報が変更されています。ご予約時の表示と実際にご用意する商品をご確認ください。</p>':'';
+    return confirmCommand(cmd,'予約 '+id+' の承認',warning+details(o.request)+'<p>仕込み日と保管場所をご確認ください。承認後、製造予定に反映されます。</p>','承認して確定');
+  }
   if(op==='reject')return confirmCommand(cmd,'申請の見送り',`<p>${o.live?'当初のご予約は引き続き有効です。':'こちらのお申し込みは製造予定に含まれません。'}</p><label>理由（店舗用）<input id="reason" maxlength="100" placeholder="例　保管場所の不足"></label>`,'見送りを確定');
   if(op==='handoff')return confirmCommand(cmd,'お渡しの確認','<label>お客様の予約番号<input id="number" inputmode="numeric"></label><label>お客様のお名前<input id="checkName"></label><p>お会計をお済ませのうえ、お渡しを記録してください。</p>','お渡しを記録する');
   if(op==='release')return confirmCommand(cmd,'店頭販売への切替',`<p>予約番号　${esc(o.id)}　お取り置き期限　${pickupLimit(o.live).slice(11)}</p>${lines(o.live,false)}<p>切り替え後は、こちらのご予約で商品をお渡しできなくなります。</p><label><input id="checked" type="checkbox">お客様からのご連絡の有無と、商品をまだお渡ししていないことを確認しました。</label>`,'店頭販売に切り替える');
@@ -560,6 +583,7 @@ function readStaffFields(c){
   if(['product','addItem','addFlavor'].includes(c.op)){
     if(!$('prompt').reportValidity())return false;
     Object.assign(c,{price:Number($('price').value),on:$('on').checked,from:$('from').value,to:$('to').value});
+    c.food=Object.fromEntries(foodFields.map(([key])=>[key,$(key).value]));
     if(c.op==='addItem')c.item=$('item').value;
     if(c.op!=='product')c.flavor=$('flavor').value;
   }
@@ -611,8 +635,18 @@ function nav(items,active,action){
 function lines(v,pricing=true){
   return `<div class="lines">${v.lines.map(l=>`<div class="between"><span>${esc(l.item)}　${esc(l.flavor)} × ${l.qty}</span>${pricing?`<span>${yen(l.price*l.qty)}</span>`:''}</div>`).join('')}${pricing?`<div class="between total"><b>${count(v)}個　店頭でのお支払い</b><strong>${yen(amount(v))}</strong></div>`:''}</div>`;
 }
-function details(v){
-  return `<h3>${dateText(v.day)}　${v.time}</h3><p>お名前　${esc(v.alias)} 様</p>${lines(v)}${v.note?`<p>ご要望　${esc(v.note)}</p>`:''}`;
+// 商品選択時は当日のメニュー、申込後は予約明細をそのまま表示する。旧予約を現行レシピで補わない。
+function foodInfo(items,title='原材料・アレルゲン・消費期限・保存方法'){
+  if(!items.length)return '';
+  const missing=items.some(p=>foodFields.some(([key])=>!p.food?.[key]));
+  return `<details class="food-info"><summary>${title}</summary>
+    ${missing?'<p>未登録の項目につきましては、店舗へお問い合わせください。</p>':''}
+    ${items.map(p=>`<section><b>${esc(p.item)}　${esc(p.flavor)}</b><dl>${foodFields.map(([key,label])=>
+      `<dt>${label}</dt><dd>${p.food?.[key]?esc(p.food[key]):'<span class="small">未登録</span>'}</dd>`).join('')}</dl></section>`).join('')}
+    </details>`;
+}
+function details(v,review=false){
+  return `<h3>${dateText(v.day)}　${v.time}</h3><p>お名前　${esc(v.alias)} 様</p>${lines(v)}${foodInfo(v.lines,review?undefined:'お申し込み時の商品情報')}${v.note?`<p>ご要望　${esc(v.note)}</p>`:''}`;
 }
 function record(o,admin=false){
   const v=o.live||o.request||o.archive;
@@ -628,7 +662,7 @@ function record(o,admin=false){
   ${!admin&&o.closed==='見送り'?'<p>申し訳ございません。今回はご希望に沿うことができませんでした。</p>':''}
   ${!admin&&o.closed==='再販売へ移行'?'<p>お取り置きの期限を過ぎましたので、ご予約をキャンセル扱いとさせていただきました。<br>ご用意した商品は、店頭での販売に切り替えました。</p>':''}
   ${o.live?details(o.live):''}${!admin&&inStock(o)?pickupNotice(o.live,true):''}
-  ${o.archive?`<p>${dateText(o.archive.day)}　${o.archive.time}　${esc(o.archive.alias)} 様</p>${lines(o.archive,false)}`:''}
+  ${o.archive?`<p>${dateText(o.archive.day)}　${o.archive.time}　${esc(o.archive.alias)} 様</p>${lines(o.archive,false)}${foodInfo(o.archive.lines,'お申し込み時の商品情報')}`:''}
   ${!admin&&o.live&&o.request&&now<deadline(o)?button('withdraw','変更のみ取り下げる','link',o.id):''}
   ${o.request?`<div class="proposal"><b>${o.live?(admin?'変更のご希望':'変更のお申し込み'):(admin?'お申し込み内容':'ご予約のお申し込み')}</b>${admin?'':`<p>${o.live?'変更が確定するまでは、当初のご予約が有効です。':'当店にて内容を確認しております。ご予約はまだ確定しておりません。'}</p>`}${details(o.request)}${admin?'':pickupNotice(o.request,true)}</div>`:''}
   ${o.reason&&admin?'<p>見送り理由　'+esc(o.reason)+'</p>':''}

@@ -1497,6 +1497,8 @@ D8は**診断用**であり、管理者表示を今後の書込APIの認可代�
 
 ## 焼き菓子予約の実機試験
 
+予約台帳の「商品設定」で味ごとに「編集」を押し、「商品情報」を開くと原材料・アレルゲン・消費期限・保存方法を登録できる。空欄は未登録として表示する。予約画面には選択した受取日に販売する味の情報、予約履歴にはお申し込み時の情報が表示される。実際のレシピと一致するかは店舗で照合する。
+
 店舗スタッフは [管理入口](https://tealabhokkaido.com/software/commerce/admin/) をブラウザで開き、ログイン前に「The TEA 予約台帳」をアプリとして追加できる。iPhone・iPadはSafariの共有メニューで「ホーム画面に追加」を選ぶ。アプリの範囲は `software/commerce/admin/` 内に限定する。管理入口の通信断には再読み込みを案内し、予約や認証情報はService Workerに保存しない。権限確認と通信は引き続き必要。お客様用と認証復帰用のページには設定を付けない。
 
 software/commerce/ はThe TEAのLINEから開く試験画面。店舗用は [予約台帳](https://tealabhokkaido.com/software/commerce/admin/) から入り、既存の従業員用LIFFの下にある software/worktime/commerce/ を通って同じタブで台帳を表示する。実際の注文は受け付けない。
