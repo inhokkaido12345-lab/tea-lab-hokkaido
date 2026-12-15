@@ -69,6 +69,7 @@ button[aria-busy="true"]{opacity:1;cursor:progress}
 .layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(305px,1fr);gap:5%;align-items:start}
 .pickup{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
 .pickup label{min-width:0}
+.pickup select{min-height:44px;padding-inline:4px;font-size:14px}
 .plate{padding:25px 26px;background:var(--white);border-top:3px double var(--ink);border-bottom:1px solid var(--line)}
 .sticky{position:sticky;top:12px}
 .price{font:400 16px/1.5 var(--sans)}
@@ -132,6 +133,8 @@ details p{font-size:13px;padding:8px 0}
 .dayTitle{margin:24px 0 16px}
 .dayTitle label{display:flex;gap:9px;align-items:center}
 .dayTitle input{width:auto;margin:0}
+.closure-impact{border-left:3px solid var(--rust);padding:10px 14px;background:var(--soft);font-size:13px}
+#daily>.closure-impact{margin-bottom:16px}
 .ledger{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
 .dailyRecords{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:0 32px;align-items:start}
 .prep{grid-template-columns:minmax(0,1fr)}

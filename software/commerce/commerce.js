@@ -65,6 +65,14 @@ function valid(day){
     && Number.isFinite(Date.parse(day)) && shift(day,0)===day;
 }
 const open = (day,now) => valid(day) && now>=opens(day) && now<end(day);
+// 暦上の受付期間と、店舗の休業日を分ける。途中に休業日があっても翌日以降を探せる。
+const closedOn = (db,day) => !!db.closures?.[day];
+function firstAvailable(db,now){
+  for(let day=earliestPickup(now);open(day,now);day=shift(day,1)){
+    if(!closedOn(db,day))return day;
+  }
+  return '';
+}
 // 管理では当日（単体版は試験時計）、注文では希望受取日を渡す。開始・終了の当日も販売期間に含む。
 function productState(p,day){
   if(p.removed)return '削除済み';
@@ -108,6 +116,7 @@ function sameFood(a,b){
 // 確認画面で見積もり、受信時に再計算する。端末から送られた商品名や合計は採用しない。
 function quote(db,r,now){
   ensure(open(r.day,now),'ご予約は、お受け取り日の1か月前から'+leadDays+'日前の'+cutoffTime+'まで承ります。');
+  ensure(!closedOn(db,r.day),'ご指定の日は休業日でございます。別のお受け取り日をお選びください。');
   ensure(validPickup(r.time),'お受け取りの時刻は'+firstPickup+'〜'+lastPickup+'の間でお選びください。');
   ensure(Array.isArray(r.lines)&&r.lines.length,'ご希望のお菓子をお選びください。');
   const seen=new Set();
@@ -124,7 +133,7 @@ function quote(db,r,now){
   ensure(Number.isSafeInteger(amount({lines})),'合計金額を計算できませんでした。ご希望の個数をお確かめください。');
   return {day:r.day,time:r.time,alias:checkText(r.alias,24),note:checkText(r.note??'',160,false),lines};
 }
-const catalogOps=['product','addItem','addFlavor','removeItem','removeFlavor','restore'];
+const catalogOps=['product','addItem','addFlavor','removeItem','removeFlavor','restore','setClosure'];
 
 // 読み込み中と表示後で共用。店名は一つの文字列にして、The だけを斜体にしない。
 // このHTMLには固定の表記だけを入れる。予約者の名前や備考は混ぜない。
@@ -167,7 +176,11 @@ const commerceConnection=(()=>{
       throw Error('通信を確認できませんでした。内容を変えずにもう一度お試しください。');
     }
     if(version!==generation)return; // より新しい書込・印刷で不要になった読取
-    if(response.status===409)throw Error((await response.json()).message);
+    if(response.status===409){
+      // 入力中に休業日や商品が変わった場合、確認画面から戻ってすぐ再取得できるようにする。
+      if(!staffPage){needsRefresh=true;status()}
+      throw Error((await response.json()).message);
+    }
     if(!response.ok){
       const message=response.status===403?'この店舗のご利用権限を確認できませんでした。':
         response.status===401?'LINEでの本人確認をやり直してください。':
@@ -182,7 +195,7 @@ const commerceConnection=(()=>{
   // lastRead は通信成功時の端末時刻。表示の再利用にだけ使い、受付締切は db.now とサーバーが判定する。
   // generation は書込・印刷を始めるたびに進める番号。古い読取の成功・失敗が現在の表示を変えないようにする。
   const refreshAfterMs=30000;
-  let generation=0,lastRead=0,refreshing=false,failed=false;
+  let generation=0,lastRead=0,refreshing=false,failed=false,needsRefresh=false;
   function status(){
     const label=$('ledger-status');
     if(label&&db){
@@ -191,14 +204,14 @@ const commerceConnection=(()=>{
     }
     const guestSync=$('guest-sync');
     if(guestSync&&db){
-      guestSync.hidden=page==='shop'&&db.friend&&!refreshing&&!failed;
+      guestSync.hidden=page==='shop'&&db.friend&&!refreshing&&!failed&&!needsRefresh&&!!draft?.day&&!closedOn(db,draft.day);
       guestSync.disabled=refreshing;
       guestSync.setAttribute('aria-busy',String(refreshing));
       guestSync.textContent=refreshing?'更新中':failed?'再度更新する':'更新する';
     }
   }
   function accept(out){
-    db=out.db;now=db.now;lastRead=Date.now();failed=false;
+    db=out.db;now=db.now;lastRead=Date.now();failed=false;needsRefresh=false;
     return out;
   }
   async function call(command=null){
@@ -250,9 +263,11 @@ const commerceConnection=(()=>{
 
 // お客様と単体デモ用。数量は品番ごとに下書きし、表示金額はその時点のメニューから求める。
 function selection(){
+  if(!draft.day||closedOn(db,draft.day))return [];
   return db.menu.filter(p=>draft.qty[p.sku]>0&&sells(p,draft.day)).map(p=>({...p,qty:draft.qty[p.sku]}));
 }
 function summary(v){
+  if(!draft.day||closedOn(db,draft.day))return '<p class="small">お受け取り日をご確認ください。</p>';
   return (v.lines.length?lines(v):'<p class="small">「＋」でご希望の個数をお選びください。</p>')+
     (!open(draft.day,now)?'<div class="warning">ご指定の日は、ご予約の受付期間外です。</div>':'');
 }
@@ -271,8 +286,32 @@ function range(){
   lastRange={key,min,max};
   return lastRange;
 }
+// 標準の日付欄では途中の1日だけを無効にできない。期間内に休業日があるときは日付一覧に切り替える。
+function pickupPicker(){
+  const {min,max}=range();
+  const hasClosure=Object.keys(db.closures||{}).some(d=>min<=d&&d<=max);
+  if(!hasClosure)return `<input type="date" name="day" id="pick" min="${min}" max="${max}" required value="${draft.day}">`;
+  const options=[];
+  for(let d=min;d<=max;d=shift(d,1)){
+    const off=closedOn(db,d);
+    // 候補は最長1か月なので、狭い画面でも「休業日」が読めるように年を省く。
+    const label=dateText(d).replace(/^\d{4}年/,'');
+    options.push(`<option value="${d}" ${d===draft.day?'selected':''} ${off?'disabled':''}>${label}${off?' 休業日':''}</option>`);
+  }
+  return `<select id="pick" name="day" required><option disabled value="" ${open(draft.day,now)?'':'selected'}>日付をお選びください</option>${options.join('')}</select>`;
+}
+function menuForDay(){
+  if(!draft.day||closedOn(db,draft.day)){
+    const message=!firstAvailable(db,now)?'あいにく、ただいまお選びいただけるお受け取り日がございません。':
+      draft.day?'ご希望の日は休業日でございます。別のお受け取り日をお選びください。':'お受け取り日をお選びください。';
+    return {available:false,html:`<p class="notice" role="status">${message}</p>`};
+  }
+  const items=db.menu.filter(p=>sells(p,draft.day));
+  return {available:items.length>0,html:choices(items)+foodInfo(items)};
+}
 // 時刻が未入力の間は警告を出さず、入力後は選んだ分まで反映する。
 function pickupNotice(v,existing=false){
+  if(!existing&&closedOn(db,v.day))return '';
   if(!valid(v.day)||!validPickup(v.time))return '';
   const t=pickupLimit(v).slice(11);
   const msg=existing&&late(v,now)?`お取り置きの期限（${t}）を過ぎております。店頭でスタッフにお声がけください。`:
@@ -299,41 +338,44 @@ function choices(available){
 }
 function shopPage(){
   const v={lines:selection()};
-  const available=db.menu.filter(p=>sells(p,draft.day));
-  const {min,max}=range();
+  const menu=menuForDay();
   return `${guestHeading(editing?'ご予約の変更':'焼き菓子のご予約')}
   <p id="friend-warning" class="warning" ${remote&&!db.friend?'':'hidden'}>ご予約の際は、当店の公式LINEを友だちに追加し、画面を更新してください。</p>
   <form id="cart" class="layout"><section><div class="pickup">
-  <label>お受け取り日<input type="date" name="day" id="pick" min="${min}" max="${max}" required value="${draft.day}"></label>
+  <label>お受け取り日${pickupPicker()}</label>
   <label>ご来店予定時刻<input type="time" name="time" id="when" step="60" min="${firstPickup}" max="${lastPickup}" aria-describedby="limit" value="${draft.time}" required></label></div>
   <small>お受け取り時間　${firstPickup}〜${lastPickup}</small><div id="limit" aria-live="polite">${pickupNotice(draft)}</div>
-  <div id="choices">${choices(available)}${foodInfo(available)}</div>
+  <div id="choices">${menu.html}</div>
   <div id="mini">${miniCart(v)}</div></section><aside class="plate stack sticky" id="receipt"><h2>ご予約内容</h2><div id="summary">${summary(v)}</div>
   <label>お名前<input id="alias" maxlength="24" required placeholder="ニックネームでも承ります" value="${esc(draft.alias)}" autocomplete="off"></label>
   <div><label for="note">ご要望（任意）</label>
   <textarea id="note" aria-describedby="noteHelp" rows="2" maxlength="160" placeholder="お飲み物のご希望など">${esc(draft.note)}</textarea>
   <small id="noteHelp">お飲み物の代金は別途頂戴いたします。</small></div>
-  <button class="primary full" id="review" ${available.length&&(!remote||db.friend)?'':'disabled'}>ご予約内容を確認する</button>
+  <button class="primary full" id="review" ${menu.available&&(!remote||db.friend)?'':'disabled'}>ご予約内容を確認する</button>
   ${editing?button('discard','変更せずに戻る','link'):''}<small>ご予約は当店の承認後に確定いたします。<br>お支払いは店頭でお願いいたします。</small></aside></form>`;
 }
 // 通信の完了時にフォーム全体を描き直すと、かな漢字変換や日付選択が中断する。
 // 日付の範囲・価格・友だち状態に変化がある時だけ、該当する部分を差し替える。
 function refreshCart(previous){
   const menuChanged=JSON.stringify(previous.menu)!==JSON.stringify(db.menu);
-  if(!menuChanged&&previous.friend===db.friend&&earliestPickup(previous.now)===earliestPickup(now)
-    &&previous.now.slice(0,10)===now.slice(0,10))return;
-  const available=db.menu.filter(p=>sells(p,draft.day));
-  const {min,max}=range();
+  const datesChanged=JSON.stringify(previous.closures)!==JSON.stringify(db.closures)||
+    earliestPickup(previous.now)!==earliestPickup(now)||previous.now.slice(0,10)!==now.slice(0,10);
+  if(!menuChanged&&!datesChanged&&previous.friend===db.friend)return;
+  const menu=menuForDay();
   $('friend-warning').hidden=db.friend;
-  $('review').disabled=!db.friend||!available.length;
-  $('pick').min=min;$('pick').max=max;
+  $('review').disabled=!db.friend||!menu.available;
+  // 更新の途中で選択済みの受取日が休業になっても、別日に勝手に移さない。
+  if(datesChanged){
+    $('pick').outerHTML=pickupPicker();
+    $('limit').innerHTML=pickupNotice(draft);
+  }
   const v={lines:selection()};
   $('summary').innerHTML=summary(v);
-  if(menuChanged){
-    $('choices').innerHTML=choices(available)+foodInfo(available);
+  if(menuChanged||datesChanged){
+    $('choices').innerHTML=menu.html;
     $('mini').innerHTML=miniCart(v);
     labelQuantities();
-    toast('商品情報が更新されました。ご注文内容と金額をお確かめください。');
+    if(menuChanged)toast('商品情報が更新されました。ご注文内容と金額をお確かめください。');
   }
 }
 // 店舗用の記録と表示を分け、過去の予約もお客様向けの言葉で案内する。
@@ -378,7 +420,7 @@ function guestAction(op,id){
     const v=o.request||o.live||o.archive;
     fresh(v,op==='edit'?o:null);
     if(op==='again'){
-      draft.day=open(v.day,now)?v.day:shift(now.slice(0,10),leadDays+1);
+      draft.day=open(v.day,now)&&!closedOn(db,v.day)?v.day:firstAvailable(db,now);
       draft.note='';
       toast('現在の価格と販売期間をご確認のうえ、お申し込みください。');
     }
@@ -438,7 +480,7 @@ function toast(msg){
 function fresh(v=null,order=null){
   editing=order?{id:order.id,rev:order.rev}:null;
   sendKey=crypto.randomUUID();
-  draft={day:v?.day??(open(day,now)?day:shift(now.slice(0,10),leadDays+1)),time:v?.time??'15:00',alias:v?.alias??'',note:v?.note??'',qty:{}};
+  draft={day:v?.day??(open(day,now)&&!closedOn(db,day)?day:firstAvailable(db,now)),time:v?.time??'15:00',alias:v?.alias??'',note:v?.note??'',qty:{}};
   if(v)for(const l of v.lines)draft.qty[l.sku]=l.qty;
 }
 if(!remote)pilot.load();
@@ -526,6 +568,7 @@ async function execute(){
   }
   save();modal.close();render(true);
   const messages={
+    setClosure:c.closed?'休業日を設定しました。':'休業日を解除しました。',
     apply:'ご予約のお申し込みを受け付けました。',modify:'変更のお申し込みを受け付けました。',
     cancel:'ご予約を取り消しました。',withdraw:'変更のお申し込みを取り下げました。',
     approve:'ご予約が確定しました。',reject:'見送りを記録しました。',

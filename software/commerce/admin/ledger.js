@@ -65,6 +65,14 @@ function valid(day){
     && Number.isFinite(Date.parse(day)) && shift(day,0)===day;
 }
 const open = (day,now) => valid(day) && now>=opens(day) && now<end(day);
+// 暦上の受付期間と、店舗の休業日を分ける。途中に休業日があっても翌日以降を探せる。
+const closedOn = (db,day) => !!db.closures?.[day];
+function firstAvailable(db,now){
+  for(let day=earliestPickup(now);open(day,now);day=shift(day,1)){
+    if(!closedOn(db,day))return day;
+  }
+  return '';
+}
 // 管理では当日（単体版は試験時計）、注文では希望受取日を渡す。開始・終了の当日も販売期間に含む。
 function productState(p,day){
   if(p.removed)return '削除済み';
@@ -108,6 +116,7 @@ function sameFood(a,b){
 // 確認画面で見積もり、受信時に再計算する。端末から送られた商品名や合計は採用しない。
 function quote(db,r,now){
   ensure(open(r.day,now),'ご予約は、お受け取り日の1か月前から'+leadDays+'日前の'+cutoffTime+'まで承ります。');
+  ensure(!closedOn(db,r.day),'ご指定の日は休業日でございます。別のお受け取り日をお選びください。');
   ensure(validPickup(r.time),'お受け取りの時刻は'+firstPickup+'〜'+lastPickup+'の間でお選びください。');
   ensure(Array.isArray(r.lines)&&r.lines.length,'ご希望のお菓子をお選びください。');
   const seen=new Set();
@@ -124,7 +133,7 @@ function quote(db,r,now){
   ensure(Number.isSafeInteger(amount({lines})),'合計金額を計算できませんでした。ご希望の個数をお確かめください。');
   return {day:r.day,time:r.time,alias:checkText(r.alias,24),note:checkText(r.note??'',160,false),lines};
 }
-const catalogOps=['product','addItem','addFlavor','removeItem','removeFlavor','restore'];
+const catalogOps=['product','addItem','addFlavor','removeItem','removeFlavor','restore','setClosure'];
 
 // 読み込み中と表示後で共用。店名は一つの文字列にして、The だけを斜体にしない。
 // このHTMLには固定の表記だけを入れる。予約者の名前や備考は混ぜない。
@@ -167,7 +176,11 @@ const commerceConnection=(()=>{
       throw Error('通信を確認できませんでした。内容を変えずにもう一度お試しください。');
     }
     if(version!==generation)return; // より新しい書込・印刷で不要になった読取
-    if(response.status===409)throw Error((await response.json()).message);
+    if(response.status===409){
+      // 入力中に休業日や商品が変わった場合、確認画面から戻ってすぐ再取得できるようにする。
+      if(!staffPage){needsRefresh=true;status()}
+      throw Error((await response.json()).message);
+    }
     if(!response.ok){
       const message=response.status===403?'この店舗のご利用権限を確認できませんでした。':
         response.status===401?'LINEでの本人確認をやり直してください。':
@@ -182,7 +195,7 @@ const commerceConnection=(()=>{
   // lastRead は通信成功時の端末時刻。表示の再利用にだけ使い、受付締切は db.now とサーバーが判定する。
   // generation は書込・印刷を始めるたびに進める番号。古い読取の成功・失敗が現在の表示を変えないようにする。
   const refreshAfterMs=30000;
-  let generation=0,lastRead=0,refreshing=false,failed=false;
+  let generation=0,lastRead=0,refreshing=false,failed=false,needsRefresh=false;
   function status(){
     const label=$('ledger-status');
     if(label&&db){
@@ -191,14 +204,14 @@ const commerceConnection=(()=>{
     }
     const guestSync=$('guest-sync');
     if(guestSync&&db){
-      guestSync.hidden=page==='shop'&&db.friend&&!refreshing&&!failed;
+      guestSync.hidden=page==='shop'&&db.friend&&!refreshing&&!failed&&!needsRefresh&&!!draft?.day&&!closedOn(db,draft.day);
       guestSync.disabled=refreshing;
       guestSync.setAttribute('aria-busy',String(refreshing));
       guestSync.textContent=refreshing?'更新中':failed?'再度更新する':'更新する';
     }
   }
   function accept(out){
-    db=out.db;now=db.now;lastRead=Date.now();failed=false;
+    db=out.db;now=db.now;lastRead=Date.now();failed=false;needsRefresh=false;
     return out;
   }
   async function call(command=null){
@@ -387,9 +400,10 @@ function ledgerCounts(){
 }
 function reviewActions(o){
   const {current,next}=approvalPreview(ledgerCounts(),o);
-  const expires=answerBy(o),expired=now>=expires;
+  const expires=answerBy(o),expired=now>=expires,closed=closedOn(db,o.request.day);
   return `<p class="small">受取ご希望日の製造数　現在 ${current}個　承認後 ${next}個　　回答期限 ${expires.replace('T',' ')}</p>
-    ${expired?'<p class="warning">回答期限を過ぎております。お客様へご連絡をお願いいたします。</p>':''}<div class="actions">${button('approve','承認する','primary',o.id,expired)}${button('reject','見送る','',o.id)}</div>`;
+    ${closed?'<p class="warning">ご希望の受取日は休業日です。別日のご相談をお願いいたします。</p>':''}
+    ${expired?'<p class="warning">回答期限を過ぎております。お客様へご連絡をお願いいたします。</p>':''}<div class="actions">${button('approve','承認する','primary',o.id,expired||closed)}${button('reject','見送る','',o.id)}</div>`;
 }
 function table(headers,rows){
   return `<table class="table"><thead><tr>${headers.map(t=>'<th>'+esc(t)+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table>`;
@@ -431,7 +445,7 @@ function calendar(){
   let cells='';
   for(let d=start;d<last;d=shift(d,1)){
     const s=days.get(d)??{total:0,pending:0},pending=s.pending;
-    cells+=button('pickDay',`<b>${Number(d.slice(-2))}</b>${s.total?'<small>'+s.total+'個</small>':''}${pending?'<span>待 '+pending+'</span>':''}`,d===day?'mark':'',d);
+    cells+=button('pickDay',`<b>${Number(d.slice(-2))}</b>${closedOn(db,d)?'<span>休業</span>':''}${s.total?'<small>'+s.total+'個</small>':''}${pending?'<span>待 '+pending+'</span>':''}`,d===day?'mark':'',d);
   }
   return `<div class="between"><div class="row">${button('month','前月','','-1')}<h3>${month.replace('-','年')}月</h3>${button('month','翌月','','1')}</div>
   <small>「個」は製造数、「待」は未回答の件数です。</small></div>
@@ -493,11 +507,29 @@ function editMenu(op,sku){
 function records(list){
   return list.map(o=>record(o,true)).join('')||'<div class="box">該当するご予約はございません。</div>';
 }
+// 日付変更の審査中は元の確定分と変更希望を区別する。引渡済み等の終了分は連絡対象に含めない。
+function closureImpact(s){
+  const numbers=rows=>rows.map(o=>o.id).join('、');
+  const confirmed=numbers(s.tickets.filter(inStock)),waiting=numbers(s.pending);
+  if(!confirmed&&!waiting)return '';
+  return `<div class="warning closure-impact"><b>ご確認の必要な予約番号</b>
+    ${confirmed?'<p>確定済み　'+confirmed+'</p>':''}${waiting?'<p>承認待ち　'+waiting+'</p>':''}
+    <p>既存のご予約と通知予定は残ります。自動での取消や休業のご案内は行いません。お客様へのご連絡をお願いいたします。</p></div>`;
+}
+function editClosure(){
+  const closed=!closedOn(db,day);
+  const text=closed?'この日の新規予約、この日への変更と承認を停止します。他の日の受付や仕込み予定は変わりません。':'通常の受付期間と商品の販売設定に戻ります。';
+  confirmCommand({op:'setClosure',day,closed,version:db.seq},closed?'休業日の設定':'休業日の解除',
+    `<b>${dateText(day)}</b><p>${text}</p>${closed?closureImpact(sheet(db.orders,day)):''}`,closed?'休業日に設定する':'解除する');
+}
 function dailyLedger(){
   const s=sheet(db.orders,day);
   const list=[...new Set([...s.pending,...s.tickets])];
-  return `<div class="between dayTitle"><h2 aria-live="polite">${dateText(day)}の予約</h2>
-    <label>受取日<input type="date" id="adminDay" value="${day}"></label></div>
+  const closed=closedOn(db,day);
+  return `<div class="between dayTitle"><h2 aria-live="polite">${dateText(day)}の予約${closed?'　<span class="warning">休業日</span>':''}</h2>
+    <div class="row"><label>受取日<input type="date" id="adminDay" value="${day}"></label>
+    ${day>=now.slice(0,10)?button('setClosure',closed?'休業日を解除':'休業日にする','link'):''}</div></div>
+    ${closed?closureImpact(s):''}
     <div class="ledger">${reports(s)}<section class="dailyRecords">${records(list)}</section></div>`;
 }
 // 同じ月の日付を押したときはカレンダーを残し、台帳だけ更新してスクロール位置とフォーカスを保つ。
@@ -515,6 +547,7 @@ function selectDay(value){
 function alertsPage(){
   const names={approve:'承認',apply:'申請',reject:'見送り',cancel:'取消',handoff:'引渡',release:'店頭販売へ切替',addItem:'商品追加',addFlavor:'味の追加',removeItem:'商品削除',removeFlavor:'味の削除',restore:'復元',product:'商品設定',modify:'変更申請',withdraw:'変更撤回'};
   const upcoming=reminders(db.orders).filter(x=>x.day>=now.slice(0,10)).map(x=>[x.day,x.kind,x.id,x.pickup]);
+  names.setClosure='休業日設定の変更';
   const events=db.events.slice().reverse().map(e=>[e.at.replace('T',' '),e.id,names[e.op]]);
   const notice=remote?(db.notify?'':'現在、LINE通知は停止中です。'):'試作版では送信いたしません。';
   return `<h2>リマインド予定</h2><p>ご予約が確定したお客様への、受取前日と当日のご案内です。${notice}</p>
@@ -561,6 +594,7 @@ function ledgerAction(op,id){
     if(m<'2000-01'||m>'2099-12')return;
     selectDay(m+'-01');void remote?.sync();return;
   }
+  if(op==='setClosure')return editClosure();
   if(catalogOps.includes(op))return editMenu(op,id);
   const o=db.orders.find(x=>x.id===id);
   if(!o)return;
@@ -618,7 +652,7 @@ function toast(msg){
 function fresh(v=null,order=null){
   editing=order?{id:order.id,rev:order.rev}:null;
   sendKey=crypto.randomUUID();
-  draft={day:v?.day??(open(day,now)?day:shift(now.slice(0,10),leadDays+1)),time:v?.time??'15:00',alias:v?.alias??'',note:v?.note??'',qty:{}};
+  draft={day:v?.day??(open(day,now)&&!closedOn(db,day)?day:firstAvailable(db,now)),time:v?.time??'15:00',alias:v?.alias??'',note:v?.note??'',qty:{}};
   if(v)for(const l of v.lines)draft.qty[l.sku]=l.qty;
 }
 if(!remote)pilot.load();
@@ -706,6 +740,7 @@ async function execute(){
   }
   save();modal.close();render(true);
   const messages={
+    setClosure:c.closed?'休業日を設定しました。':'休業日を解除しました。',
     apply:'ご予約のお申し込みを受け付けました。',modify:'変更のお申し込みを受け付けました。',
     cancel:'ご予約を取り消しました。',withdraw:'変更のお申し込みを取り下げました。',
     approve:'ご予約が確定しました。',reject:'見送りを記録しました。',
