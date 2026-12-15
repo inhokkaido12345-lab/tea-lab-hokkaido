@@ -116,6 +116,12 @@ function quote(db,r,now){
 }
 const catalogOps=['product','addItem','addFlavor','removeItem','removeFlavor','restore'];
 
+// 読み込み中と表示後で共用。店名は一つの文字列にして、The だけを斜体にしない。
+// このHTMLには固定の表記だけを入れる。予約者の名前や備考は混ぜない。
+const shopName='The TEA';
+const branchName='COCONO SUSUKINO';
+const brandHeader=`<div class="brand"><span class="wordmark">${shopName}</span><small>${branchName}</small></div>`;
+
 // 接続版だけに読み込む。LIFFの証明は送信の都度取得し、URL・保存データへ書き込まない。
 const commerceConnection=(()=>{
   const staffPage=document.documentElement.dataset.role==='store';
@@ -467,7 +473,7 @@ function render(top=false){
   $('paper').replaceChildren();
   const tools=remote?(remote.staffPage?'<b>TLH Account　店舗管理</b><span id="ledger-status" role="status"></span>'+button('refresh','台帳を更新'):''):`<b>試作版　送信は行いません</b>${page==='admin'?button('clock',now.replace('T',' '))+button('reset','初期化'):button('page','店舗管理','link','admin')}`;
   mainView.innerHTML=`${tools?'<div class="tools">'+tools+'</div>':''}
-  <div class="wrap"><header class="bar"><div class="brand"><em>The</em> TEA<small>COCONO SUSUKINO</small></div>
+  <div class="wrap"><header class="bar">${brandHeader}
   ${remote?.staffPage?'<small>TLH Commerce</small>':nav([['shop','ご予約'],['mine','ご予約一覧'],...(page==='admin'?[['admin','店舗管理']]:[])],page,'page')}</header>
   ${persist?'':'<p class="warning">この環境では内容を保存できません。画面を閉じると入力内容が消えますので、ご注意ください。</p>'}
   <main>${page==='shop'?shopPage():page==='mine'?historyPage():adminPage()}</main>

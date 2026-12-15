@@ -1503,6 +1503,8 @@ software/commerce/ はThe TEAのLINEから開く試験画面。店舗用は [予
 
 お取り置き期限の案内では、期限までに受け取れない場合のキャンセル扱いと、ご用意した商品の店頭販売を二文で伝える。予約画面とLINE通知の文面はTLH Commerceの `src/rules.mjs` にある `pickupTerms` から生成する。取り置きは受取予定から1時間。試験中のLINE通知は停止したままにする。
 
+ヘッダーの「The TEA」はNoto Serif JP SemiBoldの正体で統一し、支店名の「COCONO SUSUKINO」は下段に残す。初回表示と認証後の表記はTLH Commerceの `web/brand.mjs` で共用する。
+
 お客様用の `commerce.js` と店舗用の `admin/ledger.js` は内容が異なる。両者をコピーして使い回さず、店舗入口とログイン復帰先のHTMLは同じ版の `admin/ledger.js` を参照させる。画面の組み立てはTLH Commerceの `src/bundle.mjs`、日別製造数と承認後の見込みは `src/production.mjs` で管理する。公開サイトを更新してもGoogle側の処理は更新されない。
 
 お客様の「ご予約」と「ご予約一覧」は同じタブで本人確認した内容を使って表示する。取得後30秒以上での画面移動・復帰時には裏で再取得する。お急ぎの場合は一覧の「更新する」を使う。初回読取、更新中、送信中はTimeと同じリングが表示される。変更時は `node scripts/connected-qa.mjs --gas` で模擬試験後、上記の生成手順でHTML、JavaScript、スタイルを同時に配置する。
