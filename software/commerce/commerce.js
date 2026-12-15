@@ -122,7 +122,12 @@ function contactText(o,body){
   ensure(typeof body==='string'&&body.trim()&&body.length<=500,'ご連絡内容を500文字以内でご入力ください。');
   const stamp=v=>v.day+' '+v.time;
   const times=[o.live?'確定日時　'+stamp(o.live):'',o.request?'ご希望日時　'+stamp(o.request):''].filter(Boolean);
-  return ['The TEA　ココノススキノ店','予約番号 '+o.id,...times,'',body.trim()].join('\n');
+  // 先頭行だけを見出しとして取り出す。プレビュー・保存・送信で同じ文面を使う。
+  const text=body.trim(),match=/^【([^【】\r\n]+)】[ \t]*(?:\r?\n|$)/.exec(text);
+  const heading=match?match[1].trim():'店舗からのご連絡';
+  const content=match?text.slice(match[0].length).trim():text;
+  ensure(heading&&content,'見出しとご連絡の本文をご入力ください。');
+  return ['【'+heading+'】','The TEA　ココノススキノ店','予約番号 '+o.id,...times,'',content].join('\n');
 }
 // 味ごとの保存名・表示名・文字数。空欄は未登録であり、アレルゲンなしを意味しない。
 const foodFields=[

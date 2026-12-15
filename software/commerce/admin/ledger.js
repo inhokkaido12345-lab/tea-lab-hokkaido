@@ -122,7 +122,12 @@ function contactText(o,body){
   ensure(typeof body==='string'&&body.trim()&&body.length<=500,'ご連絡内容を500文字以内でご入力ください。');
   const stamp=v=>v.day+' '+v.time;
   const times=[o.live?'確定日時　'+stamp(o.live):'',o.request?'ご希望日時　'+stamp(o.request):''].filter(Boolean);
-  return ['The TEA　ココノススキノ店','予約番号 '+o.id,...times,'',body.trim()].join('\n');
+  // 先頭行だけを見出しとして取り出す。プレビュー・保存・送信で同じ文面を使う。
+  const text=body.trim(),match=/^【([^【】\r\n]+)】[ \t]*(?:\r?\n|$)/.exec(text);
+  const heading=match?match[1].trim():'店舗からのご連絡';
+  const content=match?text.slice(match[0].length).trim():text;
+  ensure(heading&&content,'見出しとご連絡の本文をご入力ください。');
+  return ['【'+heading+'】','The TEA　ココノススキノ店','予約番号 '+o.id,...times,'',content].join('\n');
 }
 // 味ごとの保存名・表示名・文字数。空欄は未登録であり、アレルゲンなしを意味しない。
 const foodFields=[
@@ -700,8 +705,12 @@ const contactTemplates=[
   ['臨時休業のお知らせ','誠に申し訳ございません。ご希望のお受け取り日は、臨時休業とさせていただきます。別のお日にちについてご相談を承りたく、このトークにご返信いただけますでしょうか。'],
   ['お受け取り日時のご相談','お受け取り日時についてご相談がございます。ご都合のよいお日にちとお時間を、このトークにてお知らせいただけますでしょうか。'],
   ['ご注文内容の確認','ご注文内容について確認させていただきたいことがございます。お手数ですが、このトークにご返信をお願いいたします。'],
-  ['ご来店予定時刻を過ぎた場合','ご来店予定時刻を過ぎましたので、ご連絡いたしました。ご到着の目安をこのトークにてお知らせいただけますと幸いです。行き違いの際はご容赦ください。']
+  ['ご来店時刻のご確認','ご来店予定時刻を過ぎましたので、ご連絡いたしました。ご到着の目安をこのトークにてお知らせいただけますと幸いです。行き違いの際はご容赦ください。']
 ];
+// 見出しも入力欄に入れると、今回の1通だけ用件を直せる。自由入力は空欄から始める。
+function contactDraft([label,body]){
+  return body?'【'+label+'】\n'+body:'';
+}
 // 台帳を更新した時だけ履歴を番号別に分ける。全予約を表示しても、毎回全履歴を走査しない。
 const contactCache=new WeakMap();
 function contactIndex(snapshot){
@@ -732,7 +741,7 @@ function composeContact(o,body='',template=0){
     <p class="small">緊急連絡先　${phones}</p></div>
     <label>定型文<select id="contact-template">${contactTemplates.map(([label],i)=>`<option value="${i}" ${template===i?'selected':''}>${label}</option>`).join('')}</select></label>
     <label>ご連絡内容<textarea id="contact-body" maxlength="500" rows="5" required>${esc(body)}</textarea></label>
-    <small>予約番号と受取日時は自動で入ります。返信はThe TEAの公式LINEでご確認ください。</small>
+    <small>1行目に【見出し】を入れられます。予約番号と日時は自動で入ります。返信はThe TEAの公式LINEでご確認ください。</small>
     ${db.notify?'':'<p class="notice">配信停止中です。文面の確認までお試しいただけます。</p>'}`,'previewContact','文面を確認する',o.id);
   // 画面の再読込が裏で進んでも、開いた時点の版で確認する。
   command={op:'contact',id:o.id,rev:o.rev,version:db.seq};
@@ -798,9 +807,10 @@ function readStaffFields(c){
 document.addEventListener('change',e=>{
   const t=e.target;
   if(page==='admin'&&t.id==='contact-template'){
-    const area=$('contact-body'),body=contactTemplates[Number(t.value)][1];
-    if(!area.value.trim()||contactTemplates.some(([,text])=>text===area.value))area.value=body;
-    else if(body){area.value=area.value+'\n'+body}
+    const area=$('contact-body'),selected=contactTemplates[Number(t.value)];
+    // 手直しした下書きには本文だけを追記し、元の見出しを守る。
+    if(!area.value.trim()||contactTemplates.some(row=>contactDraft(row)===area.value))area.value=contactDraft(selected);
+    else if(selected[1])area.value+='\n'+selected[1];
     area.focus();
   }
   if(page==='admin'&&t.id==='adminDay'&&valid(t.value)){
