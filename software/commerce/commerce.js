@@ -278,6 +278,8 @@ const commerceConnection=(()=>{
   }
   async function start(){
     try{
+      // 店舗は従来のログイン経路を使う。お客様は案内を読める状態で待ち、操作後にSDKを取得する。
+      if(!staffPage)await prepareGuestLine();
       if(staffPage&&gas){
         if(!await staffLogin(gas,initializeLine,halt))return;
       }else{
@@ -301,6 +303,47 @@ const commerceConnection=(()=>{
   return {staffPage,call,start,sync,status};
 })();
 
+// 初回の固定HTMLだけを控える。下書きやサーバーの応答からHTMLを取り込まない。
+const privacyCopy=document.querySelector('#guest-intro .privacy-copy')?.outerHTML;
+function privacyDetails(){
+  return privacyCopy?`<details class="privacy"><summary>個人情報のお取り扱い・お問い合わせ</summary>${privacyCopy}</details>`:'';
+}
+async function prepareGuestLine(){
+  const intro=$('guest-intro'),button=$('begin-reservation'),status=$('starting');
+  if(!privacyCopy||!intro||!button||!status)throw Error();
+  // 同じタブのLINE認証から戻るたびにボタンを押し直さずに済むよう、開始時刻だけを短時間記録。
+  // この値は本人確認にも同意の証明にも使わない。保存できないときは案内を再表示する。
+  const key='tlh-commerce.notice.v1.'+document.documentElement.dataset.liff+(rehearsal?'.test':'.live');
+  let resume=false;
+  try{
+    const age=Date.now()-Number(sessionStorage.getItem(key));
+    resume=age>=0&&age<10*60*1000;
+  }catch{}
+  if(!resume){
+    await new Promise(resolve=>{
+      button.addEventListener('click',()=>{button.disabled=true;resolve()},{once:true});
+      button.disabled=false;
+    });
+    try{sessionStorage.setItem(key,String(Date.now()))}catch{}
+  }
+  intro.hidden=true;status.hidden=false;status.setAttribute('aria-busy','true');
+  status.textContent='LINEでご本人を確認しております。';
+  // 案内を表示している間はGoogleへの事前接続もしない。LINEの読み込みと並行して準備する。
+  if(document.documentElement.dataset.gas){
+    const link=document.createElement('link');
+    link.rel='preconnect';link.href='https://script.google.com';
+    document.head.append(link);
+  }
+  // 認証の復帰URLはSDKが処理する。コード等を自前で取り出したり、別のタブへ渡したりしない。
+  await new Promise((resolve,reject)=>{
+    const sdk=document.createElement('script');
+    const timer=setTimeout(()=>{sdk.remove();reject(Error())},20000);
+    sdk.onload=()=>{clearTimeout(timer);resolve()};
+    sdk.onerror=()=>{clearTimeout(timer);reject(Error())};
+    sdk.src='https://static.line-scdn.net/liff/edge/2/sdk.js';
+    document.head.append(sdk);
+  });
+}
 // お客様と単体デモ用。数量は品番ごとに下書きし、表示金額はその時点のメニューから求める。
 function selection(){
   if(!draft.day||closedOn(db,draft.day))return [];
@@ -387,13 +430,14 @@ function shopPage(){
   <small>お受け取り時間　${firstPickup}〜${lastPickup}</small><div id="limit" aria-live="polite">${pickupNotice(draft)}</div>
   <div id="choices">${menu.html}</div>
   <div id="mini">${miniCart(v)}</div></section><aside class="plate stack sticky" id="receipt"><h2>ご予約内容</h2><div id="summary">${summary(v)}</div>
+  ${privacyDetails()}
   <label>お名前（ニックネーム可）<input id="alias" maxlength="24" required placeholder="お受け取りの際のお名前" value="${esc(draft.alias)}" autocomplete="off"></label>
   <div><label for="phone">お電話番号${db.testPhone?'（試験用）':''}</label>
   <input type="tel" id="phone" maxlength="40" required aria-describedby="phoneHelp" value="${esc(draft.phone)}" ${db.testPhone?'readonly autocomplete="off"':'autocomplete="tel"'}>
   <small id="phoneHelp">${db.testPhone?'試験中は架空の番号を使用しております。':'ご予約に関する緊急のご連絡にのみ使用いたします。海外の番号は「+」と国番号からご入力ください。'}</small></div>
   <div><label for="note">ご要望（任意）</label>
   <textarea id="note" aria-describedby="noteHelp" rows="2" maxlength="160" placeholder="お飲み物のご希望など">${esc(draft.note)}</textarea>
-  <small id="noteHelp">お飲み物の代金は別途頂戴いたします。</small></div>
+  <small id="noteHelp">お飲み物の代金は別途頂戴いたします。${remote?'<br>お電話番号やご住所、病歴などのご記入はお控えください。アレルギーについては、ご注文前に店舗へお電話でご相談ください。':''}</small></div>
   <button class="primary full" id="review" ${menu.available&&(!remote||db.friend)?'':'disabled'}>ご予約内容を確認する</button>
   ${editing?button('discard','変更せずに戻る','link'):''}<small>ご予約は当店の承認後に確定いたします。<br>お支払いは店頭でお願いいたします。</small></aside></form>`;
 }
@@ -429,7 +473,7 @@ function guestStatus(o){
 function historyPage(){
   const mine=(remote?[...db.orders]:view(db,guest)).reverse();
   return guestHeading('ご予約一覧','<p>お受け取りの際は、店頭で予約番号とお名前をお知らせください。</p>')+
-    `<section class="history">${mine.map(o=>record(o)).join('')||'<p>現在、ご予約はございません。</p>'}${button('new','新たに予約する','primary')}</section>`;
+    `<section class="history">${mine.map(o=>record(o)).join('')||'<p>現在、ご予約はございません。</p>'}${button('new','新たに予約する','primary')}${privacyDetails()}</section>`;
 }
 function labelQuantities(){
   document.querySelectorAll('[data-sku]').forEach(el=>{
@@ -500,7 +544,10 @@ document.addEventListener('submit',e=>{
     const data=quote(db,{...draft,phone:$('phone').value,day:$('pick').value,time:$('when').value,lines:selection()},now);
     const old=editing&&db.orders.find(x=>x.id===editing.id);
     const cutoff=old?[deadline(old),end(data.day)].sort()[0]:end(data.day);
-    confirmCommand({op:editing?'modify':'apply',...editing,data,key:sendKey},editing?'変更内容のご確認':'ご予約内容の確認',details(data,true)+pickupNotice(data)+'<small>変更・取り消しは'+dateText(cutoff.slice(0,10))+' '+cutoffTime+'まで承ります。焼き菓子はチェックイン割引の対象外です。</small>'+(remote?'':'<small>試作版のため、実際のご予約は承っておりません。</small>'),editing?'変更を申し込む':'予約を申し込む');
+    const terms='<small>変更・取り消しは'+dateText(cutoff.slice(0,10))+' '+cutoffTime+'まで承ります。焼き菓子はチェックイン割引の対象外です。</small>';
+    confirmCommand({op:editing?'modify':'apply',...editing,data,key:sendKey},editing?'変更内容のご確認':'ご予約内容の確認',
+      details(data,true)+pickupNotice(data)+terms+(remote?privacyDetails():'<small>試作版のため、実際のご予約は承っておりません。</small>'),
+      editing?'変更を申し込む':'予約を申し込む');
   }catch(err){toast(err.message)}
 });
 

@@ -278,6 +278,8 @@ const commerceConnection=(()=>{
   }
   async function start(){
     try{
+      // 店舗は従来のログイン経路を使う。お客様は案内を読める状態で待ち、操作後にSDKを取得する。
+      if(!staffPage)await prepareGuestLine();
       if(staffPage&&gas){
         if(!await staffLogin(gas,initializeLine,halt))return;
       }else{
