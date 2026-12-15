@@ -257,22 +257,43 @@
       for(const invite of storeContext.invitations||[]){const revoke=node('button','招待を無効にする（期限 '+invite.expiresAt.slice(0,10)+'）');revoke.onclick=()=>contextAction({action:'REVOKE',storeId:selectedStore,inviteId:invite.id});manage.appendChild(revoke);}
     }
   }
+  // refresh.click() の同期呼出し中だけ受け渡す。クリックが無視された場合も
+  // finally で捨てるため、次の手動更新・別の本人・別店舗へは持ち越さない。
+  let tenantHandoff=null;
+  function showTenantResult(value,command,identity,invitationCode){
+    const current=global.TlhInventoryLogin?global.TlhInventoryLogin.getToken():global.liff?.getIDToken();
+    if(stopped||!identity||current!==identity||(contextIdentity&&identity!==contextIdentity)){
+      invalidateStoreContext();return;
+    }
+    // タイムアウトで消えた画面の本人情報は、同一セッションの署名済み再確認でのみ復元する。
+    contextIdentity=identity;readRouteHint=null;
+    const {view,...context}=value;
+    storeContext=context;selectedStore=context.storeId||selectedStore;renderStores();
+    if(invitationCode){
+      const output=node('p','招待コード（この画面を閉じると再表示できません）：'+invitationCode);contextHost()?.appendChild(output);
+      status('招待を作成しました。コードを招待する人に共有してください。');return;
+    }
+    clearStoreView();
+    if(view&&['PERSONAL_CREATE','CREATE','JOIN'].includes(command.action)&&context.operationId===command.operationId&&
+       validStoreId(context.storeId)&&view.storeId===context.storeId&&context.stores.some(s=>s.id===context.storeId)){
+      tenantHandoff={identity,view};
+    }
+    try{document.getElementById('refresh').click();}finally{tenantHandoff=null;}
+  }
   async function contextAction(input,invitationCode){
-    if(contextBusy||uncertainTenant)return;contextBusy=true;status('店舗情報を保存しています…');
+    if(contextBusy||uncertainTenant||!contextIdentity)return;contextBusy=true;status('店舗情報を保存しています…');
     const command={...input,operationId:crypto.randomUUID()};
+    const identity=contextIdentity;
     try{
-      const reply=await request('TENANT',command);
+      const reply=await wireRequest('TENANT',command,identity);
       if(!reply.ok){status(reply.code==='INVALID_INVITATION'?'招待コードが無効・使用済み・期限切れです。':reply.code==='FORBIDDEN'?'この操作を行う権限がありません。':'店舗情報を保存できませんでした。');return;}
-      storeContext=reply.value;selectedStore=reply.value.storeId||selectedStore;renderStores();
-      if(invitationCode){
-        const output=node('p','招待コード（この画面を閉じると再表示できません）：'+invitationCode);contextHost()?.appendChild(output);
-        status('招待を作成しました。コードを招待する人に共有してください。');
-      }else{clearStoreView();document.getElementById('refresh').click();}
-    }catch{
+      showTenantResult(reply.value,command,identity,invitationCode);
+    }catch(error){
+      if(error.message==='AUTH_REQUIRED'){status('ログイン状態を確認して、最新の記録を読み直してください。');return;}
       uncertainTenant=true;
       status('店舗操作の結果を確認できません。同じ操作を確認するまで、作成や参加を繰り返さないでください。','TENANT_SAVE_UNKNOWN');
       const retry=node('button','同じ店舗操作の結果を確認');
-      retry.onclick=async()=>{try{const reply=await request('TENANT',command);if(!reply.ok){status('操作を確認できませんでした。');return;}uncertainTenant=false;storeContext=reply.value;selectedStore=reply.value.storeId||selectedStore;renderStores();if(invitationCode)contextHost()?.appendChild(node('p','招待コード：'+invitationCode));else{clearStoreView();document.getElementById('refresh').click();}}catch{status('接続を確認して、同じ操作をもう一度確認してください。');}};
+      retry.onclick=async()=>{try{const reply=await wireRequest('TENANT',command,identity);if(!reply.ok){status('操作を確認できませんでした。');return;}uncertainTenant=false;showTenantResult(reply.value,command,identity,invitationCode);}catch{status('接続を確認して、同じ操作をもう一度確認してください。');}};
       contextHost()?.appendChild(retry);
     }finally{contextBusy=false;}
   }
@@ -304,6 +325,11 @@
     const current=readSelection(),scoped=preferredStoreId!==undefined;
     if(scoped&&!validStoreId(preferredStoreId))return Promise.resolve({ok:false,code:'STORE_SELECTION_REQUIRED'});
     const selection=scoped?preferredStoreId:current;
+    if(tenantHandoff&&!activeViewRead&&!scoped&&!stopped&&identity===tenantHandoff.identity&&
+       identity===contextIdentity&&selection===tenantHandoff.view.storeId){
+      const {view}=tenantHandoff;tenantHandoff=null;
+      return Promise.resolve({ok:true,value:view});
+    }
     if(activeViewRead){
       if(!stopped&&activeViewRead.identity===identity&&activeViewRead.selection===selection&&activeViewRead.scoped===scoped)return activeViewRead.promise;
       return Promise.reject(Error('BUSY'));
