@@ -284,6 +284,14 @@ const commerceConnection=(()=>{
   const gas=document.documentElement.dataset.gas;
   const entry='/software/commerce/admin/',callback='/software/worktime/commerce/';
   const intentKey='tlh-commerce.login';
+  // SDKから応答がない場合も「確認中」のままにせず、入口で再試行できるようにする。
+  async function initializeLine(){
+    let timer;
+    try{
+      await Promise.race([liff.init({liffId:document.documentElement.dataset.liff}),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error()),20000)})]);
+    }finally{clearTimeout(timer)}
+  }
   // 在庫と同じ従業員用LIFFの配下で本人確認し、このタブ内で台帳を起動する。
   // sessionStorageはタブごと。行き帰りを照合する乱数と時刻だけを残し、証明や注文は書かない。
   async function staffLogin(){
@@ -307,7 +315,7 @@ const commerceConnection=(()=>{
     const params=new URLSearchParams(location.search);
     if(!intent?.id||params.getAll('request').length!==1||intent.id!==params.get('request')||
       !Number.isSafeInteger(intent.at)||intent.at>Date.now()||Date.now()-intent.at>=600000||params.has('error'))throw Error();
-    await liff.init({liffId:document.documentElement.dataset.liff});
+    await initializeLine();
     // 店舗PCで直前の利用者の証明をそのまま採用しない。LINE内の自動認証は維持する。
     const cached=liff.isLoggedIn(),external=!liff.isInClient();
     if(!cached||(!intent.sent&&external)){
@@ -331,7 +339,7 @@ const commerceConnection=(()=>{
     check.type='button';check.textContent='予約サーバーの接続を確認';
     status.setAttribute('role','status');
     check.onclick=async()=>{
-      check.disabled=true;status.textContent='接続を確認しております。';
+      check.disabled=true;check.setAttribute('aria-busy','true');status.textContent='接続を確認しております。';
       try{
         const reply=await commercePost(gas,'store','',null);
         const body=await reply.json();
@@ -339,7 +347,7 @@ const commerceConnection=(()=>{
         status.textContent='接続を確認しました。ログイン前の台帳は非公開です。';
       }catch{
         status.textContent='接続を確認できませんでした。通信環境と公開設定をご確認ください。';
-      }finally{check.disabled=false}
+      }finally{check.disabled=false;check.removeAttribute('aria-busy')}
     };
     mainView.querySelector('main').append(check,status);
   }
@@ -351,7 +359,7 @@ const commerceConnection=(()=>{
     mainView.querySelector('p').textContent=message;
     mainView.querySelector('button').onclick=()=>staffPage&&gas?location.replace(entry):location.reload();
   }
-  async function request(command){
+  async function request(command,version=generation){
     if(stopped)throw Error('再読み込みをお願いいたします。');
     const proof=staffPage?liff.getIDToken():liff.getAccessToken();
     if(!proof){halt('LINEでの本人確認が必要です。');throw Error('本人確認が必要です。')}
@@ -364,6 +372,7 @@ const commerceConnection=(()=>{
     }catch{
       throw Error('通信を確認できませんでした。内容を変えずにもう一度お試しください。');
     }
+    if(version!==generation)return; // より新しい書込・印刷で不要になった読取
     if(response.status===409)throw Error((await response.json()).message);
     if(!response.ok){
       const message=response.status===403?'この店舗のご利用権限を確認できませんでした。':
@@ -379,7 +388,17 @@ const commerceConnection=(()=>{
   let generation=0,lastRead=0,refreshing=false,failed=false;
   function status(){
     const label=$('ledger-status');
-    if(label&&db)label.textContent=(refreshing?'更新中　':failed?'更新失敗　':'')+'最終確認 '+now.replace('T',' ');
+    if(label&&db){
+      label.setAttribute('aria-busy',String(refreshing));
+      label.textContent=(refreshing?'更新中　':failed?'更新失敗　':'')+'最終確認 '+now.replace('T',' ');
+    }
+    const guestSync=$('guest-sync');
+    if(guestSync&&db){
+      guestSync.hidden=page==='shop'&&db.friend&&!refreshing&&!failed;
+      guestSync.disabled=refreshing;
+      guestSync.setAttribute('aria-busy',String(refreshing));
+      guestSync.textContent=refreshing?'更新中':failed?'再度更新する':'更新する';
+    }
   }
   function accept(out){
     db=out.db;now=db.now;lastRead=Date.now();failed=false;
@@ -391,13 +410,16 @@ const commerceConnection=(()=>{
     return accept(await request(command));
   }
   async function sync(force=false){
-    if(!staffPage||!db||stopped||refreshing||(!force&&Date.now()-lastRead<30000))return;
+    if(!db||stopped||busy||refreshing||(!force&&Date.now()-lastRead<30000))return;
     const version=generation;
     refreshing=true;status();
     try{
-      const out=await request(null);
+      const out=await request(null,version);
       if(version!==generation||stopped)return;
-      accept(out);render();
+      const previous=db;
+      accept(out);
+      if(!staffPage&&page==='shop')refreshCart(previous);
+      else render();
     }catch(e){
       if(version===generation&&!stopped){failed=true;toast(e.message)}
     }finally{
@@ -409,12 +431,13 @@ const commerceConnection=(()=>{
       if(staffPage&&gas){
         if(!await staffLogin())return;
       }else{
-        await liff.init({liffId:document.documentElement.dataset.liff});
+        await initializeLine();
         if(!liff.isLoggedIn()){liff.login({redirectUri:location.origin+location.pathname});return}
       }
+      if(!staffPage)$('starting').textContent='お菓子とご予約を確認しております。';
       await call();
       page=staffPage?'admin':'shop';
-      day=staffPage?now.slice(0,10):shift(now.slice(0,10),now.slice(11)<'18:00'?3:4);
+      day=staffPage?now.slice(0,10):earliestPickup(now);
       month=day.slice(0,7);
       fresh();render();
     }catch(e){
@@ -423,7 +446,7 @@ const commerceConnection=(()=>{
   }
   // 戻る操作で以前の台帳が復元されないようにする。
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
-  if(staffPage)window.addEventListener('focus',()=>{if(!busy&&!modal.open)void sync()});
+  window.addEventListener('focus',()=>{if(!modal.open)void sync()});
   return {staffPage,call,start,sync,status};
 })();
 
@@ -486,9 +509,11 @@ function miniCart(){
   return v.lines.length?button('jump',count(v)+'個　'+yen(amount(v))+'　　お名前の入力へ　↓','primary full'):'';
 }
 // 受付開始は受取日側から逆算する。1月と2月の月末などで単純な30日加算と結果が違う。
+function earliestPickup(at){
+  return shift(at.slice(0,10),at.slice(11,16)<'18:00'?3:4);
+}
 function range(){
-  const today=now.slice(0,10);
-  const min=shift(today,now.slice(11,16)<'18:00'?3:4);
+  const min=earliestPickup(now);
   let max=min;
   while(open(shift(max,1),now))max=shift(max,1);
   return `min="${min}" max="${max}"`;
@@ -501,19 +526,26 @@ function pickupNotice(v,existing=false){
     `<strong>${t}まで</strong>${pickupTerms.join('<br>')}`;
   return `<p class="notice">${msg}</p>`;
 }
+function guestHeading(title,description=''){
+  if(!remote)return `<div class="hero"><h1>${title}</h1>${description}</div>`;
+  // 名前やご要望を入力する間は、更新の表示でフォームを押し下げない。
+  return `<div class="hero"><div class="between"><h1>${title}</h1>
+    <button type="button" class="sync" data-do="refresh" id="guest-sync" aria-live="polite" hidden>更新する</button>
+    </div>${description}</div>`;
+}
 function shopPage(){
   const available=db.menu.filter(p=>sells(p,draft.day));
   const items=[...new Set(available.map(p=>p.item))];
-  return `<div class="hero"><h1>${editing?'ご予約の変更':'焼き菓子のご予約'}</h1></div>
-  ${remote&&!db.friend?'<p class="warning">ご予約の際は、当店の公式LINEを友だちに追加し、画面を更新してください。</p>':''}
+  return `${guestHeading(editing?'ご予約の変更':'焼き菓子のご予約')}
+  <p id="friend-warning" class="warning" ${remote&&!db.friend?'':'hidden'}>ご予約の際は、当店の公式LINEを友だちに追加し、画面を更新してください。</p>
   <form id="cart" class="layout"><section><div class="pickup">
   <label>お受け取り日<input type="date" name="day" id="pick" ${range()} required value="${draft.day}"></label>
   <label>ご来店予定時刻<input type="time" name="time" id="when" step="60" min="11:00" max="20:00" aria-describedby="limit" value="${draft.time}" required></label></div>
   <small>お受け取り時間　11:00〜20:00</small><div id="limit" aria-live="polite">${pickupNotice(draft)}</div>
-  ${items.map(title=>`<div class="category"><h2>${esc(title)}</h2>
+  <div id="choices">${items.map(title=>`<div class="category"><h2>${esc(title)}</h2>
     ${available.filter(p=>p.item===title).map(p=>`<div class="choice"><div><strong>${esc(p.flavor)}</strong>${p.from||p.to?'<br><small class="warning">期間限定</small>':''}</div><span class="price">${yen(p.price)}</span>
     <div class="step ${draft.qty[p.sku]?'filled':''}">${button('minus','−','',p.sku,!draft.qty[p.sku])}<input type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(title)} ${esc(p.flavor)}の数量" data-sku="${p.sku}" value="${draft.qty[p.sku]||0}">${button('plus','＋','',p.sku)}</div></div>`).join('')}</div>`).join('')||'<p class="category">あいにく、ご指定の日にご用意できるお菓子はございません。</p>'}
-  <details><summary>原材料・アレルゲン・消費期限</summary><p>商品の詳しい情報は、ただいま準備中です。</p></details>
+  </div><details><summary>原材料・アレルゲン・消費期限</summary><p>商品の詳しい情報は、ただいま準備中です。</p></details>
   <div id="mini">${miniCart()}</div></section><aside class="plate stack sticky" id="receipt"><h2>ご予約内容</h2><div id="summary">${summary()}</div>
   <label>お名前<input id="alias" maxlength="24" required placeholder="ニックネームでも承ります" value="${esc(draft.alias)}" autocomplete="off"></label>
   <div><label for="note">ご要望（任意）</label>
@@ -521,6 +553,26 @@ function shopPage(){
   <small id="noteHelp">お飲み物の代金は別途頂戴いたします。</small></div>
   <button class="primary full" id="review" ${available.length&&(!remote||db.friend)?'':'disabled'}>ご予約内容を確認する</button>
   ${editing?button('discard','変更せずに戻る','link'):''}<small>ご予約は当店の承認後に確定いたします。<br>お支払いは店頭でお願いいたします。</small></aside></form>`;
+}
+// 通信の完了時にフォーム全体を描き直すと、かな漢字変換や日付選択が中断する。
+// 日付の範囲・価格・友だち状態に変化がある時だけ、該当する部分を差し替える。
+function refreshCart(previous){
+  const menuChanged=JSON.stringify(previous.menu)!==JSON.stringify(db.menu);
+  if(!menuChanged&&previous.friend===db.friend&&earliestPickup(previous.now)===earliestPickup(now)
+    &&previous.now.slice(0,10)===now.slice(0,10))return;
+  const next=document.createElement('template');
+  next.innerHTML=shopPage();
+  const from=id=>next.content.getElementById(id);
+  $('friend-warning').hidden=db.friend;
+  $('review').disabled=from('review').disabled;
+  $('pick').min=from('pick').min;$('pick').max=from('pick').max;
+  $('summary').replaceChildren(...from('summary').childNodes);
+  if(menuChanged){
+    $('choices').replaceWith(from('choices'));
+    $('mini').replaceWith(from('mini'));
+    labelQuantities();
+    toast('商品情報が更新されました。ご注文内容と金額をお確かめください。');
+  }
 }
 // 店舗用の記録と表示を分け、過去の予約もお客様向けの言葉で案内する。
 function guestStatus(o){
@@ -552,7 +604,8 @@ function record(o,admin=false){
 }
 function historyPage(){
   const mine=(remote?[...db.orders]:view(db,guest)).reverse();
-  return `<div class="hero"><h1>ご予約一覧</h1><p>お受け取りの際は、店頭で予約番号とお名前をお知らせください。</p></div><section class="history">${mine.map(o=>record(o)).join('')||'<p>現在、ご予約はございません。</p>'}${button('new','新たに予約する','primary')}</section>`;
+  return guestHeading('ご予約一覧','<p>お受け取りの際は、店頭で予約番号とお名前をお知らせください。</p>')+
+    `<section class="history">${mine.map(o=>record(o)).join('')||'<p>現在、ご予約はございません。</p>'}${button('new','新たに予約する','primary')}</section>`;
 }
 function table(headers,rows){
   return `<table class="table"><thead><tr>${headers.map(t=>'<th>'+esc(t)+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')}</tbody></table>`;
@@ -701,13 +754,16 @@ function render(top=false){
   ${persist?'':'<p class="warning">この環境では内容を保存できません。画面を閉じると入力内容が消えますので、ご注意ください。</p>'}
   <main>${page==='shop'?shopPage():page==='mine'?historyPage():adminPage()}</main>
   <footer class="between"><small>The TEA　ココノススキノ店</small><small>TLH Commerce${remote?'':'　試作版　価格・営業時間は仮のものです'}</small></footer></div>`;
+  labelQuantities();
+  remote?.status();
+  if(top)window.scrollTo(0,0);
+}
+function labelQuantities(){
   document.querySelectorAll('[data-sku]').forEach(el=>{
     const t=el.getAttribute('aria-label');
     el.previousElementSibling.setAttribute('aria-label',t+'を減らす');
     el.nextElementSibling.setAttribute('aria-label',t+'を増やす');
   });
-  if(remote?.staffPage)remote.status();
-  if(top)window.scrollTo(0,0);
 }
 function updateQty(sku,n){
   const el=document.querySelector('[data-sku="'+sku+'"]');
@@ -779,15 +835,15 @@ async function act(el){
     if(['clear','reset','clock','setTime'].includes(op))return;
     if(op==='page'&&(remote.staffPage||!['shop','mine'].includes(id)))return;
     if(op==='refresh'){void remote.sync(true);return}
-    if(['print','page'].includes(op)){
+    if(op==='print'){
       const previous=db.seq;
       await remote.call();
-      if(op==='print'&&db.seq!==previous){render();toast('台帳が更新されました。内容をご確認のうえ、再度印刷してください。');return}
+      if(db.seq!==previous){render();toast('台帳が更新されました。内容をご確認のうえ、再度印刷してください。');return}
     }
   }
   if(op==='jump'){$('receipt').scrollIntoView({block:'start'});return}
   if(op==='plus'||op==='minus'){updateQty(id,Math.max(0,(draft.qty[id]||0)+(op==='plus'?1:-1)));return}
-  if(op==='page'){page=id;render(true);return}
+  if(op==='page'){page=id;render(true);void remote?.sync();return}
   if(op==='tab'){tab=id;render(true);void remote?.sync();return}
   if(op==='pickDay'){selectDay(id);void remote?.sync();return}
   if(op==='month'){
@@ -796,7 +852,7 @@ async function act(el){
     if(m<'2000-01'||m>'2099-12')return;
     selectDay(m+'-01');void remote?.sync();return;
   }
-  if(op==='new'||op==='discard'){fresh();page=op==='new'?'shop':'mine';render(true);return}
+  if(op==='new'||op==='discard'){fresh();page=op==='new'?'shop':'mine';render(true);void remote?.sync();return}
   if(op==='again'||op==='edit'){
     const v=o.request||o.live||o.archive;
     fresh(v,op==='edit'?o:null);
@@ -806,7 +862,7 @@ async function act(el){
       toast('現在の価格と販売期間をご確認のうえ、お申し込みください。');
     }
     if(selection().length!==v.lines.length)toast('ご用意できないお菓子がございます。ご予約内容を改めてご確認ください。');
-    page='shop';render(true);return;
+    page='shop';render(true);void remote?.sync();return;
   }
   if(op==='print'){printDay(id);return}
   if(op==='reset')return popup('試作を初期化','<p>このブラウザの試験予約と商品設定を削除し、初期の予約4件に戻してもよろしいですか。</p>','clear','初期化する');
@@ -872,13 +928,28 @@ document.addEventListener('submit',e=>{
   }catch(err){toast(err.message)}
 });
 let busy=false;
+// 通信中に戻る・Escで確認画面を閉じると、未送信と誤解しやすい。
+modal.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 document.addEventListener('click',async e=>{
   const el=e.target.closest('[data-do]');if(!el)return;
   if(busy)return;
+  const waiting=remote&&['execute','print'].includes(el.dataset.do);
+  const original=el.textContent,back=modal.querySelector('[data-do="close"]');
   try{
-    if(remote){busy=true;el.disabled=true;mainView.setAttribute('aria-busy','true')}
+    if(waiting){
+      busy=true;el.disabled=true;el.setAttribute('aria-busy','true');
+      if(el.dataset.do==='execute'){
+        if(back)back.disabled=true;
+        el.textContent=({apply:'送信中',modify:'変更を送信中',cancel:'取り消し中',withdraw:'取り下げ中'})[command?.op]||'保存中';
+      }
+    }
     await act(el);
   }catch(err){if(modal.open)$('error').textContent=err.message;else toast(err.message)}
-  finally{if(remote){busy=false;el.disabled=false;mainView.removeAttribute('aria-busy')}}
+  finally{
+    if(waiting){
+      busy=false;el.disabled=false;el.removeAttribute('aria-busy');el.textContent=original;
+      if(back)back.disabled=false;
+    }
+  }
 });
 if(remote)void remote.start();else render();

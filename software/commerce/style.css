@@ -1,7 +1,7 @@
-@font-face{font-family:"Tea Noto Sans JP";font-weight:400;src:url(/software/commerce/NotoSansJP-Regular.woff) format('woff')}
-@font-face{font-family:"Tea Noto Sans JP";font-weight:600;src:url(/software/commerce/NotoSansJP-SemiBold.woff) format('woff')}
-@font-face{font-family:"Tea Noto Serif JP";font-weight:400;src:url(/software/commerce/NotoSerifJP-Regular.woff) format('woff')}
-@font-face{font-family:"Tea Noto Serif JP";font-weight:600;src:url(/software/commerce/NotoSerifJP-SemiBold.woff) format('woff')}*{box-sizing:border-box}
+@font-face{font-family:"Tea Noto Sans JP";font-weight:400;font-display:swap;src:url(/software/commerce/NotoSansJP-Regular.woff) format('woff')}
+@font-face{font-family:"Tea Noto Sans JP";font-weight:600;font-display:swap;src:url(/software/commerce/NotoSansJP-SemiBold.woff) format('woff')}
+@font-face{font-family:"Tea Noto Serif JP";font-weight:400;font-display:swap;src:url(/software/commerce/NotoSerifJP-Regular.woff) format('woff')}
+@font-face{font-family:"Tea Noto Serif JP";font-weight:600;font-display:swap;src:url(/software/commerce/NotoSerifJP-SemiBold.woff) format('woff')}*{box-sizing:border-box}
 #test-status{padding:10px 14px;background:#593626;color:white;font-size:13px;text-align:center;line-height:1.65}
 @media print{body:has(#test-status) #paper::before{content:'動作試験用　製造・お渡しは不要です';display:block;font-weight:bold}}
 :root{--paper:#f7f2ea;--ink:#362318;--line:#d8cec2;--rust:#8c2804;--soft:#ede6da;--mute:#735e4f;--sage:#455b50;--white:#fffdf8;
@@ -47,6 +47,24 @@ fieldset{border:0;padding:0;min-width:0;margin:0}
 .hero{padding:26px 0 22px}
 .kicker{font:12px/1.6 var(--serif);letter-spacing:.16em;color:var(--rust);margin-bottom:7px}
 .hero p{margin-top:9px;color:var(--mute)}
+/* 読み込み中もライセンスへのリンクはページの下端に置く。 */
+body:has(#starting){min-height:100svh;display:flex;flex-direction:column}
+#screen:has(#starting){flex:1}
+body:has(#starting) .license{width:100%}
+/* Timeと同じ大きさ、線幅、周期。通信中のラベルだけに付け、通常の画面切替では回さない。 */
+:is(#starting,button,#ledger-status)[aria-busy="true"]::after{
+  content:"";display:inline-block;width:1em;height:1em;margin-inline-start:.5em;
+  vertical-align:-.15em;border:2px solid currentColor;border-inline-end-color:transparent;
+  border-radius:50%;animation:tlh-network-wait .9s linear infinite;
+}
+@keyframes tlh-network-wait{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){
+  :is(#starting,button,#ledger-status)[aria-busy="true"]::after{animation:none}
+}
+button[aria-busy="true"]{opacity:1;cursor:progress}
+.hero .sync{border:0;padding:4px 0;min-height:36px;color:var(--mute);font-size:13px}
+.hero .sync:not([aria-busy="true"]){text-decoration:underline;text-underline-offset:4px}
+.hero .sync[hidden]{display:none}
 .layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(305px,1fr);gap:5%;align-items:start}
 .pickup{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
 .pickup label{min-width:0}
