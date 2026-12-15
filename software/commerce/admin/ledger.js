@@ -643,7 +643,7 @@ function alertsPage(){
   names.contact='LINE個別連絡';
   names.setClosure='休業日設定の変更';
   const events=db.events.slice().reverse().map(e=>[e.at.replace('T',' '),e.id,names[e.op]]);
-  const notice=remote?(db.notify?'':'現在、LINE通知は停止中です。'):'試作版では送信いたしません。';
+  const notice=remote?(db.notify?'':'通常のLINE配信は停止中です。'):'試作版では送信いたしません。';
   return `<h2>リマインド予定</h2><p>ご予約が確定したお客様への、受取前日と当日のご案内です。${notice}</p>
     ${table(['予定日','区分','番号','受取予定'],upcoming)}
     <p class="small">従業員LINEの設定時は、回答期限当日の18時と19時30分に未回答分をまとめてお知らせします。</p>
@@ -680,6 +680,9 @@ function adminPage(){
       <div id="matching-orders">${matchingRecords(list)}</div>`;
   }
   return `<div class="hero"><div class="kicker">TLH COMMERCE　　SUSUKINO</div><h1>予約台帳</h1></div>
+  ${db.flow&&(db.flow.active||tab==='alerts')?'<p class="notice" role="status">本人限定の通知試験　'+
+    (db.flow.active?'実施中':'終了')+(db.flow.number?'　予約 '+esc(db.flow.number):'')+
+    '　LINE受付済み '+db.flow.accepted+'件（最大7件）<br>従業員用も試験担当者だけに届きます。グループには送信しません。</p>':''}
   ${reviewBanner(waiting)}
   <div class="tabs">${nav([['day','カレンダー'],['all','全予約'+(waiting.length?'（未回答 '+waiting.length+'）':'')],['menu','商品設定'],['alerts','通知予定・履歴']],tab,'tab')}</div>
   ${tab==='day'?panel:`<section class="stack catalog">${panel}</section>`}`;
