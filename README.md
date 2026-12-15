@@ -1503,7 +1503,7 @@ software/commerce/ はThe TEAのLINEから開く試験画面。店舗用は [予
 
 お取り置き期限の案内では、期限までに受け取れない場合のキャンセル扱いと、ご用意した商品の店頭販売を二文で伝える。予約画面とLINE通知の文面はTLH Commerceの `src/rules.mjs` にある `pickupTerms` から生成する。取り置きは受取予定から1時間。試験中のLINE通知は停止したままにする。
 
-ヘッダーの「The TEA」はNoto Serif JP SemiBoldの正体で統一し、支店名の「COCONO SUSUKINO」は下段に残す。初回表示と認証後の表記はTLH Commerceの `web/brand.mjs` で共用する。
+ヘッダーの「The TEA」はNoto Serif JP SemiBoldの正体で統一し、支店名の「COCONO SUSUKINO」は下段に11px（画面幅560px以下は10px）で表示し、店名と中央揃えにする。初回表示と認証後の表記はTLH Commerceの `web/brand.mjs` で共用する。
 
 お客様用の `commerce.js` と店舗用の `admin/ledger.js` は内容が異なる。両者をコピーして使い回さず、店舗入口とログイン復帰先のHTMLは同じ版の `admin/ledger.js` を参照させる。画面の組み立てはTLH Commerceの `src/bundle.mjs`、日別製造数と承認後の見込みは `src/production.mjs` で管理する。公開サイトを更新してもGoogle側の処理は更新されない。
 

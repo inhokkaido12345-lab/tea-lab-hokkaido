@@ -37,9 +37,10 @@ fieldset{border:0;padding:0;min-width:0;margin:0}
 .tools button{font-size:12px;padding:3px 8px;min-height:31px}
 .wrap{max-width:1140px;padding:0 42px;margin:auto}
 .bar{padding:25px 0 21px;border-bottom:1px solid var(--ink)}
-.brand{font:600 35px/1.1 var(--serif);letter-spacing:-.025em}
+/* 店名と支店名の2行だけを中央揃えにし、右側の操作ボタンとは独立させる。 */
+.brand{font:600 35px/1.1 var(--serif);letter-spacing:-.025em;text-align:center}
 .wordmark{white-space:nowrap;font-synthesis:none}
-.brand small{display:block;font:10px/1.4 var(--serif);letter-spacing:.16em;margin-top:7px}
+.brand small{display:block;font:11px/1.4 var(--serif);letter-spacing:.14em;margin-top:7px;white-space:nowrap}
 .nav{gap:6px 19px}
 .nav button{padding:8px 1px;border:none;border-bottom:2px solid transparent;color:var(--mute);border-radius:0}
 .nav button.active{border-color:var(--rust);color:var(--ink);font-weight:600}
@@ -160,11 +161,11 @@ dialog::backdrop{background:#26190f66}
 @media(max-width:850px){
 .ledger{gap:18px}
 .wrap{padding-inline:24px}.layout{grid-template-columns:1fr;gap:26px}.sticky{position:static}
-.hero{padding-block:24px}.brand{font-size:31px}.nav{gap:3px 15px}
+.hero{padding-block:24px}.brand{font-size:31px}.brand small{letter-spacing:.09em}.nav{gap:3px 15px}
 }
 @media(max-width:560px){
 .wrap{padding-inline:17px}.bar{padding:15px 0;gap:10px}.bar .nav{gap:12px}
-.bar .brand{font-size:27px}.brand small{font-size:9px;letter-spacing:.11em}
+.bar .brand{font-size:27px}.brand small{font-size:10px;letter-spacing:.06em}
 .tools{padding:5px 10px;gap:1px 6px}.tools small{display:none}.tools button{padding:2px 4px}
 .nav button{font-size:13px}.hero{padding:19px 0}.hero p{font-size:13px}.kicker{font-size:11px}
 .choice{grid-template-columns:1fr auto 112px;gap:9px}.choice strong{font-size:14px}.price{font-size:16px}
