@@ -24,7 +24,7 @@ export async function checkInventoryLineRouting({browser,root,mime}){
      posts.push({fields:new URLSearchParams(req.postData()||''),path:page.url()});
      return route.abort();
     }
-    if(u.href==='https://static.line-scdn.net/liff/edge/2/sdk.js')return route.fulfill({contentType:'application/javascript',body:`window.liff={init:async()=>{},isInClient:()=>${item.name==='LINE in-app'},isLoggedIn:()=>${item.name==='LINE in-app'}||new URLSearchParams(location.search).has('code'),login:o=>location.assign(o.redirectUri+'&code=synthetic-local-only'),getIDToken:()=> 'synthetic.header.proof',logout:()=>{}};`});
+    if(u.href==='https://static.line-scdn.net/liff/edge/2/sdk.js')return route.fulfill({contentType:'application/javascript',body:`window.liff={init:async()=>{},isInClient:()=>${item.name==='LINE in-app'},isLoggedIn:()=>${item.name==='LINE in-app'}||new URLSearchParams(location.search).has('code'),login:o=>location.assign(o.redirectUri+'&code=synthetic-local-only&state=fixture'),getIDToken:()=> 'synthetic.header.proof',logout:()=>{}};`});
     if(u.origin!==origin||req.method()!=='GET')return route.abort();
     if(!(u.pathname.startsWith(entry)||u.pathname===callback))return route.abort();
     seen.push(u.pathname);
@@ -52,12 +52,21 @@ export async function checkInventoryLineRouting({browser,root,mime}){
     await page.goto(origin+callback+'?request='+'0'.repeat(32)+'&code=synthetic-local-only');
     await page.getByText(/L02/).waitFor({timeout:5000});
     assert.equal(posts.length,1);assert.equal(page.url(),origin+entry);
+    // 同じブラウザの新しいタブ相当。Cookieを残してタブの一時保存だけを失わせる。
+    let returned;
+    page.on('framenavigated',frame=>{if(frame===page.mainFrame()&&frame.url().includes('state=fixture'))returned=frame.url()});
+    await page.addInitScript(()=>{if(location.search.includes('state=fixture'))sessionStorage.clear()});
     await page.getByText('この画面でログインをやり直す').click({timeout:5000});
     await page.waitForFunction(()=>location.pathname==='/software/inventory/'&&window.TlhInventoryLogin?.getToken()==='synthetic.header.proof');
     await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('在庫を読み込んで'));
     const deadline=Date.now()+6000;while(posts.length<2&&Date.now()<deadline)await new Promise(r=>setTimeout(r,25));
     assert.equal(posts.length,2);assert.equal(posts[1].fields.get('command'),'ACCOUNT');
     assert.equal(context.pages().length,1);assert.deepEqual(await page.evaluate(()=>window.fixturePopup),[]);
+    assert.ok(returned);
+    assert.equal((await context.cookies()).some(c=>c.name.startsWith('__Host-tlh-return-')),false);
+    await page.goto(returned);
+    await page.getByText(/L02/).waitFor({timeout:5000});
+    assert.equal(posts.length,2);
    }
    assert.deepEqual(errors,[],item.name);
   }finally{await context.close();}

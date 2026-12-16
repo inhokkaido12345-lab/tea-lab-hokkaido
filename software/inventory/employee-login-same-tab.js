@@ -6,6 +6,62 @@
  const origin='https://tealabhokkaido.com',entry='/software/inventory/';
  const callback='/software/worktime/inventory/auth/return/';
  const key='tlh.inventory.login-transit.v1',ttl=10*60*1000;
+// タブが作り直されても同じブラウザで開始したことを確認する。Web Locksで
+// 同時復帰を直列化し、照合記録はSDK初期化前に一度だけ消費する。
+// Cookieには照合番号のハッシュ、発行時刻、段階だけを入れる。LINEの証明は扱わない。
+function transitFor(service,key){
+ const name='__Host-tlh-return-'+service,ttl=600000;
+ const access=()=>document.cookie.split(/;\s*/).find(s=>s.startsWith(name+'='))?.slice(name.length+1);
+ const write=(value,seconds)=>{document.cookie=name+'='+value+'; Path=/; Max-Age='+seconds+'; Secure; SameSite=Lax'};
+ const locked=fn=>navigator.locks?.request?navigator.locks.request(name,fn):fn();
+ async function fingerprint(id){
+  const data=new TextEncoder().encode(service+'|'+id);
+  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',data));
+  return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+ }
+ return {
+  async save(id,at,step,record){
+   const raw=JSON.stringify(record);
+   sessionStorage.setItem(key,raw);
+   if(sessionStorage.getItem(key)!==raw)throw Error();
+   if(!navigator.locks?.request)return; // タブをまたぐ排他制御がない環境は従来どおり
+   const tag=await fingerprint(id);
+   await locked(()=>{
+    const left=ttl-(Date.now()-at);
+    if(left<=0||left>ttl)throw Error();
+    const value=[tag,at,step].join('.');
+    try{write(value,Math.ceil(left/1000));if(access()!==value)return}catch{return}
+    // 元タブにも再利用できる控えを残さない。別のログインが始まったら前の記録は無効。
+    sessionStorage.setItem(key,'#'+tag);
+    if(sessionStorage.getItem(key)!=='#'+tag){write('',0);throw Error()}
+   });
+  },
+  async claim(id,params,make){
+   const raw=sessionStorage.getItem(key);
+   if(raw&&!raw.startsWith('#'))return; // Cookieが使えない端末と旧版の同一タブ
+   if(!navigator.locks?.request||!/^[0-9a-f]{32}$/.test(id||'')||params.getAll('request').length!==1)return;
+   const tag=await fingerprint(id);
+   await locked(()=>{
+    const local=sessionStorage.getItem(key);
+    if(local&&local!=='#'+tag)return;
+    const value=access()||'';
+    const [expected,stamp,step]=value.split('.'),at=Number(stamp);
+    if(expected!==tag||!Number.isSafeInteger(at)||at>Date.now()||Date.now()-at>=ttl||
+       !['start','reauth','oauth'].includes(step))return;
+    // 新しいタブでの認証復帰には実際のLINE応答も必要。URL中のrequestだけでは進めない。
+    if(!local&&step==='oauth'&&!params.has('error')&&
+       !['code','state'].every(k=>params.getAll(k).length===1&&params.get(k)))return;
+    if(step!=='oauth'&&(params.has('code')||params.has('state')))return;
+    write('',0);
+    if(access()!==undefined)throw Error();
+    const text=JSON.stringify(make(at,step));
+    sessionStorage.setItem(key,text);
+    if(sessionStorage.getItem(key)!==text)throw Error();
+   });
+  }
+ };
+}
+ const transit=transitFor('inventory',key);
  const allowedEntry=new Set([entry,entry+'index.html','/inventory/','/workforce/inventory/']);
  const returning=[callback,callback+'index.html'].includes(global.location.pathname);
  const trusted=()=>global===global.top&&global.location.origin===origin;
@@ -14,10 +70,7 @@
   if(nonce&&JSON.parse(global.sessionStorage.getItem(key))?.nonce!==nonce)return;
   global.sessionStorage.removeItem(key);
  }catch{}};
- const storeIntent=intent=>{
-  const text=JSON.stringify(intent);global.sessionStorage.setItem(key,text);
-  if(global.sessionStorage.getItem(key)!==text)throw Error('LOGIN_STORAGE_UNAVAILABLE');
- };
+ const storeIntent=intent=>transit.save(intent.nonce,intent.issuedAt,intent.reauth?'reauth':intent.step,intent);
  const callbackUrl=nonce=>origin+callback+'?request='+nonce;
  const readIntent=nonce=>{
   const raw=global.sessionStorage.getItem(key);
@@ -39,7 +92,7 @@
   if(!trusted()||!returning||stopped||token||!notice)return;
   const messages={
    L01:'ログインの一時記録を保存または確認できませんでした。',
-   L02:'ログインを開始したタブの記録が見つかりません。',
+   L02:'このブラウザでログインの開始記録を確認できませんでした。',
    L03:'ログインの開始時とお戻りの際の情報が一致しないか、10分を経過しました。',
    L05:'LINEでの本人確認が中断されました。',
    L06:'LINEのログイン機能を読み込めませんでした。',
@@ -53,12 +106,12 @@
   // 在庫本体のsyncControlLocksは、本人確認前にログイン用の操作だけを許可する。
   retry.dataset.recovery=copy.dataset.recovery='login';
   retry.textContent='この画面でログインをやり直す';
-  retry.onclick=()=>{
+  retry.onclick=async()=>{
    if(stopped||started)return;
    started=true;retry.disabled=true;
    try{
     const nonce=newNonce();
-    storeIntent({nonce,issuedAt:Date.now(),reauth:true,step:'start'});
+    await storeIntent({nonce,issuedAt:Date.now(),reauth:true,step:'start'});
     global.location.replace(callbackUrl(nonce));
    }catch{notice.textContent=messages.L01+'（L01）';started=false;retry.disabled=false;}
   };
@@ -75,6 +128,9 @@
   let finishTimer;const nonce=requestId();
   try{
    issue='L01';
+   await transit.claim(nonce,new URLSearchParams(global.location.search),(issuedAt,step)=>({
+    nonce,issuedAt,reauth:step==='reauth',step:step==='oauth'?'oauth':'start'
+   }));
    if(!global.sessionStorage.getItem(key)){issue='L02';return 'failed';}
    issue='L03';
    const intent=nonce&&readIntent(nonce);
@@ -95,9 +151,9 @@
    if(force||!global.liff.isLoggedIn()){
     if(current.step!=='start'||global.liff.isInClient()){removeIntent(nonce);return 'failed';} // Never loop on a failed return.
     issue='L01';
-    storeIntent({...current,step:'oauth',reauth:false});
-    issue='L08';
     if(force&&global.liff.isLoggedIn())global.liff.logout();
+    await storeIntent({...current,step:'oauth',reauth:false});
+    issue='L08';
     await global.liff.login({redirectUri:callbackUrl(nonce)});
     return 'redirecting';
    }
@@ -127,7 +183,7 @@
    if(started)throw Error('BUSY');
    const nonce=newNonce();
    started=true;
-   try{storeIntent({nonce,issuedAt:Date.now(),reauth:reauthenticate,step:'start'});global.location.assign(callbackUrl(nonce));}
+   try{await storeIntent({nonce,issuedAt:Date.now(),reauth:reauthenticate,step:'start'});global.location.assign(callbackUrl(nonce));}
    catch{removeIntent();started=false;throw Error('LOGIN_UNAVAILABLE');}
    return 'redirecting';
   }
