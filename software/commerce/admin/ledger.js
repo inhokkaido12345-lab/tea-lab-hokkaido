@@ -747,7 +747,7 @@ function rollMarkup(kind,day){
       (s.pending.length+s.moving.length?'<div class="r-test">暫定　未回答あり</div>':'')+
       [...productionGrid(s,db.menu)].map(([item,rows])=>`<div class="r-rule"><b>${esc(item)}</b></div>`+
         rows.map(r=>row(r.flavor,r.total+'個')+s.tickets.filter(o=>r.units.has(o.id)).map(o=>
-          '<div class="r-sub">'+row(o.live.time+'　No. '+o.id,r.units.get(o.id)+'個')+'</div>').join('')).join('')).join('')+
+          '<div class="r-sub r-detail">'+row(o.live.time+'　No. '+o.id,r.units.get(o.id)+'個')+'</div>').join('')).join('')).join('')+
       '<div class="r-rule">'+row(s.tickets.length+'件　合計',s.total+'個')+'</div>';
   }else{
     const o=sample?{id:'016',live:{time:'20:00',day,lines:[
@@ -782,7 +782,7 @@ const rollStyles=`
 .r-pair>*{min-width:0}
 .r-pair b{text-align:right;flex-shrink:0;max-width:65%}
 .r-sub{font-size:.88em}
-.r-sub .r-pair{padding-left:.65em}
+.r-detail .r-pair{padding-left:.65em}
 .r-test{border:2px solid black;font-weight:bold;margin:.45em 0;padding:.25em}
 `;
 function passPrintURL(markup,width){
@@ -803,11 +803,11 @@ function passPrintTarget(markup,width){
 }
 function previewRoll(kind,day,width,mode){
   const star=mode==='star',mm=width===58?48:72,markup=rollMarkup(kind,day),checked=Date.now(),version=db.seq;
-  // 店舗のMCP31で80 mmの右端が「個」1文字分欠けた。左端と文字サイズを保ち、
-  // border-box の内側で右だけを約6 mm広げる。確認画面と印刷で同じ値を使う。
-  const rightInset=!star&&width===80?'7mm':'.25em';
+  // MCP31で「個」が欠けないように取った余白を左右に適用し、店名と番号を中央に置く。
+  // border-box の内側に収め、確認画面と印刷で同じ値を使う。
+  const sideInset=!star&&width===80?'7mm':'.25em';
   popup('印刷内容の確認',`<style>${rollStyles}
-    #roll-proof .roll-slip{padding-right:${rightInset}}</style>
+    #roll-proof .roll-slip{padding-inline:${sideInset}}</style>
     <div id="roll-proof" style="width:${mm}mm;max-width:100%;margin:auto">${markup}</div>
     <p class="small">${paperNames[width]}　${star?'Star PassPRNTに切り替わります。':printHint(String(width),mode)}</p>
     ${star?'<a id="roll-go" href="#" rel="noreferrer" style="background:var(--ink);color:white;text-align:center;padding:10px;text-decoration:none">PassPRNTで印刷</a><p id="roll-result" role="status" class="small"></p>':
@@ -852,7 +852,7 @@ function previewRoll(kind,day,width,mode){
       @page{size:auto;margin:0}
       @media print{#test-status,body:has(#test-status) #paper::before{display:none}
         html,body,#paper{margin:0;padding:0;height:auto;min-height:0;background:white}
-        #paper .roll-slip{width:${mm}mm;max-width:100%;margin:0 auto;padding:.2em ${rightInset} 0 .25em}}
+        #paper .roll-slip{width:${mm}mm;max-width:100%;margin:0 auto;padding:.2em ${sideInset} 0}}
       </style>${markup}`;
     window.addEventListener('afterprint',()=>paper.replaceChildren(),{once:true});
     window.print();
