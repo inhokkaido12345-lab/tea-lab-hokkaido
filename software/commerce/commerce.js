@@ -670,10 +670,9 @@ function render(top=false){
   const tools=remote?(remote.staffPage?'<b>TLH Account　店舗管理</b><span id="ledger-status" role="status"></span>'+button('refresh','台帳を更新'):''):`<b>試作版　送信は行いません</b>${page==='admin'?button('clock',now.replace('T',' '))+button('reset','初期化'):button('page','店舗管理','link','admin')}`;
   mainView.innerHTML=`${tools?'<div class="tools">'+tools+'</div>':''}
   <div class="wrap"><header class="bar">${brandHeader}
-  ${remote?.staffPage?'<small>TLH Commerce</small>':nav([['shop','ご予約'],['mine','ご予約一覧'],...(page==='admin'?[['admin','店舗管理']]:[])],page,'page')}</header>
+  ${remote?.staffPage?'':nav([['shop','ご予約'],['mine','ご予約一覧'],...(page==='admin'?[['admin','店舗管理']]:[])],page,'page')}</header>
   ${persist?'':'<p class="warning">この環境では内容を保存できません。画面を閉じると入力内容が消えますので、ご注意ください。</p>'}
-  <main>${page==='shop'?shopPage():page==='mine'?historyPage():adminPage()}</main>
-  <footer class="between"><small>The TEA　ココノススキノ店</small><small>TLH Commerce${remote?'':'　試作版　価格・営業時間は仮のものです'}</small></footer></div>`;
+  <main>${page==='shop'?shopPage():page==='mine'?historyPage():adminPage()}</main></div>`;
   if(page==='shop')labelQuantities();
   remote?.status();
   if(top)window.scrollTo(0,0);

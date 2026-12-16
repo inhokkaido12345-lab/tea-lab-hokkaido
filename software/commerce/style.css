@@ -40,15 +40,15 @@ fieldset{border:0;padding:0;min-width:0;margin:0}
 /* 店名と支店名の2行だけを中央揃えにし、右側の操作ボタンとは独立させる。 */
 .brand{font:600 35px/1.1 var(--serif);letter-spacing:-.025em;text-align:center}
 .wordmark{white-space:nowrap;font-synthesis:none}
-.brand small{display:block;font:11px/1.4 var(--serif);letter-spacing:.14em;margin-top:7px;white-space:nowrap}
+/* 小さな明朝の横線も残す。輪郭を足すのは支店名だけで、店名と文字の幅は変えない。 */
+.brand small{display:block;font:600 11px/1.4 var(--serif);color:var(--ink);-webkit-text-stroke:.02em currentColor;letter-spacing:.14em;margin-top:7px;white-space:nowrap}
 .nav{gap:6px 19px}
 .nav button{padding:8px 1px;border:none;border-bottom:2px solid transparent;color:var(--mute);border-radius:0}
 .nav button.active{border-color:var(--rust);color:var(--ink);font-weight:600}
 .nav button.active:hover{background:none}
 .hero{padding:26px 0 22px}
-.kicker{font:12px/1.6 var(--serif);letter-spacing:.16em;color:var(--rust);margin-bottom:7px}
 .hero p{margin-top:9px;color:var(--mute)}
-#screen:has(#guest-intro) .wrap{max-width:620px}
+#screen:has(#guest-intro) .wrap,body:has(#guest-intro) .site-footer{max-width:620px}
 #guest-intro{margin-top:24px}
 #guest-intro h2{font:600 15px/1.6 var(--sans)}
 #guest-intro button{margin-top:20px;min-height:48px}
@@ -60,10 +60,11 @@ details.privacy{margin:0}
 .privacy summary{color:var(--ink);padding:7px 0;text-decoration:underline;text-underline-offset:4px}
 .privacy .privacy-copy p{padding:0;margin:8px 0}
 .privacy .privacy-contact{padding-top:10px}
-/* 読み込み中もライセンスへのリンクはページの下端に置く。 */
-body:has(#starting){min-height:100svh;display:flex;flex-direction:column}
-#screen:has(#starting){flex:1}
-body:has(#starting) .license{width:100%}
+/* 短いページでも制作元は下端に置く。用紙サイズを使う印刷にはこの高さを適用しない。 */
+@media screen{
+  body{min-height:100svh;display:flex;flex-direction:column}
+  #screen{flex:1}
+}
 /* Timeと同じ大きさ、線幅、周期。通信中のラベルだけに付け、通常の画面切替では回さない。 */
 :is(#starting,button,#ledger-status)[aria-busy="true"]::after{
   content:"";display:inline-block;width:1em;height:1em;margin-inline-start:.5em;
@@ -188,8 +189,16 @@ details p{font-size:13px;padding:8px 0}
 .matrix :is(thead,tfoot) tr>:is(:first-child,:last-child){z-index:3}
 .matrix tfoot tr:not(.itemRow)>:last-child{background:var(--ink);color:white}
 .matrix .flavorRow:hover>*{background:#f2e5d3}
-footer{border-top:1px solid var(--line);padding:19px 0 10px;margin-top:44px}
-.license{padding-bottom:30px}.license a{font-size:12px;color:var(--mute);text-underline-offset:3px}.license summary{font-size:12px}.license pre{font:12px/1.65 var(--sans);white-space:pre-wrap}
+.site-footer{width:100%;margin:44px auto 0;padding-bottom:30px}
+.footer-meta{border-top:1px solid var(--line);padding:16px 0;display:flex;align-items:baseline;justify-content:space-between;gap:8px 20px;flex-wrap:wrap}
+.license{min-width:0;font-size:12px;color:var(--mute)}
+.license a{color:inherit;text-underline-offset:3px}.license summary{font-size:12px}.license pre{font:12px/1.65 var(--sans);white-space:pre-wrap}
+.developer{text-align:center;padding:18px 0 4px}
+.credit-label{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--mute);font:600 10px/1.5 var(--sans);letter-spacing:.19em}
+.credit-label::before,.credit-label::after{content:"";height:1px;width:36px;background:var(--line)}
+.credit-name{margin-top:7px;font:600 clamp(11px,3.44vw,16px)/1.5 var(--serif);letter-spacing:.038em}
+.credit-name span{display:inline-block;overflow-wrap:normal}
+.division{color:var(--rust);font:600 .82em/1.5 var(--sans);letter-spacing:.11em;word-spacing:.22em;margin-left:.22em}
 dialog{border:1px solid #ad9985;padding:28px;background:var(--paper);color:var(--ink);max-width:min(500px,94vw);width:100%;max-height:90dvh}
 .contact-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .contact-log{margin-top:8px}.contact-log summary{cursor:pointer;font-size:13px}
@@ -207,7 +216,7 @@ dialog::backdrop{background:#26190f66}
 .wrap{padding-inline:17px}.bar{padding:15px 0;gap:10px}.bar .nav{gap:12px}
 .bar .brand{font-size:27px}.brand small{font-size:10px;letter-spacing:.06em}
 .tools{padding:5px 10px;gap:1px 6px}.tools small{display:none}.tools button{padding:2px 4px}
-.nav button{font-size:13px}.hero{padding:19px 0}.hero p{font-size:13px}.kicker{font-size:11px}
+.nav button{font-size:13px}.hero{padding:19px 0}.hero p{font-size:13px}
 .choice{grid-template-columns:1fr auto 112px;gap:9px}.choice strong{font-size:14px}.price{font-size:16px}
 .step button{width:33px;min-height:40px}.plate{padding:18px 15px}
 .catalog .actions{gap:4px}.catalog .actions button{padding-inline:8px}
@@ -231,7 +240,7 @@ dialog::backdrop{background:#26190f66}
 @page{size:A4;margin:14mm}
 @media print{
 body{background:white;color:#000;font-size:11pt}
-#screen,#toast,dialog,.license{display:none!important}
+#screen,#toast,dialog,.site-footer{display:none!important}
 #paper{display:block}
 #paper h1{font-size:18pt}
 #paper h2{font-size:16pt}
