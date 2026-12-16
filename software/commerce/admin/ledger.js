@@ -336,19 +336,71 @@ const commerceConnection=(()=>{
 const previewPath=document.getElementById('preview-status')?'preview/':'';
 const entry='/software/commerce/admin/'+previewPath,callback='/software/worktime/commerce/'+previewPath;
 const intentKey=previewPath?'tlh-commerce.preview.login':'tlh-commerce.login';
+// タブが作り直されても同じブラウザで開始したことを確認する。Web Locksで
+// 同時復帰を直列化し、照合記録はSDK初期化前に一度だけ消費する。
+// Cookieには照合番号のハッシュ、発行時刻、段階だけを入れる。LINEの証明は扱わない。
+function transitFor(service,key){
+ const name='__Host-tlh-return-'+service,ttl=600000;
+ const access=()=>document.cookie.split(/;\s*/).find(s=>s.startsWith(name+'='))?.slice(name.length+1);
+ const write=(value,seconds)=>{document.cookie=name+'='+value+'; Path=/; Max-Age='+seconds+'; Secure; SameSite=Lax'};
+ const locked=fn=>navigator.locks?.request?navigator.locks.request(name,fn):fn();
+ async function fingerprint(id){
+  const data=new TextEncoder().encode(service+'|'+id);
+  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',data));
+  return Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+ }
+ return {
+  async save(id,at,step,record){
+   const raw=JSON.stringify(record);
+   sessionStorage.setItem(key,raw);
+   if(sessionStorage.getItem(key)!==raw)throw Error();
+   if(!navigator.locks?.request)return; // タブをまたぐ排他制御がない環境は従来どおり
+   const tag=await fingerprint(id);
+   await locked(()=>{
+    const left=ttl-(Date.now()-at);
+    if(left<=0||left>ttl)throw Error();
+    const value=[tag,at,step].join('.');
+    try{write(value,Math.ceil(left/1000));if(access()!==value)return}catch{return}
+    // 元タブにも再利用できる控えを残さない。別のログインが始まったら前の記録は無効。
+    sessionStorage.setItem(key,'#'+tag);
+    if(sessionStorage.getItem(key)!=='#'+tag){write('',0);throw Error()}
+   });
+  },
+  async claim(id,params,make){
+   const raw=sessionStorage.getItem(key);
+   if(raw&&!raw.startsWith('#'))return; // Cookieが使えない端末と旧版の同一タブ
+   if(!navigator.locks?.request||!/^[0-9a-f]{32}$/.test(id||'')||params.getAll('request').length!==1)return;
+   const tag=await fingerprint(id);
+   await locked(()=>{
+    const local=sessionStorage.getItem(key);
+    if(local&&local!=='#'+tag)return;
+    const value=access()||'';
+    const [expected,stamp,step]=value.split('.'),at=Number(stamp);
+    if(expected!==tag||!Number.isSafeInteger(at)||at>Date.now()||Date.now()-at>=ttl||
+       !['start','reauth','oauth'].includes(step))return;
+    // 新しいタブでの認証復帰には実際のLINE応答も必要。URL中のrequestだけでは進めない。
+    if(!local&&step==='oauth'&&!params.has('error')&&
+       !['code','state'].every(k=>params.getAll(k).length===1&&params.get(k)))return;
+    if(step!=='oauth'&&(params.has('code')||params.has('state')))return;
+    write('',0);
+    if(access()!==undefined)throw Error();
+    const text=JSON.stringify(make(at,step));
+    sessionStorage.setItem(key,text);
+    if(sessionStorage.getItem(key)!==text)throw Error();
+   });
+  }
+ };
+}
+const staffTransit=transitFor(previewPath?'preview':'commerce',intentKey);
 // 端末のアプリ切替で保存領域が変わることがある。失敗した応答を流用せず、
 // 本人が押したときだけ、今のタブから新しい照合番号でやり直す。
-function beginStaffLogin(halt){
+async function beginStaffLogin(halt){
   try{
     const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
-    saveIntent({id,at:Date.now()});
+    const at=Date.now();
+    await staffTransit.save(id,at,'start',{id,at});
     location.replace(callback+'?request='+id);
   }catch{loginIssue(halt,'L01','この画面でログインの一時記録を保存できませんでした。')}
-}
-function saveIntent(intent){
-  const value=JSON.stringify(intent);
-  sessionStorage.setItem(intentKey,value);
-  if(sessionStorage.getItem(intentKey)!==value)throw Error();
 }
 function loginIssue(halt,code,message){
   // LINEの応答URL、認証情報、例外の原文は表示・コピー・外部送信しない。
@@ -386,10 +438,15 @@ async function staffLogin(gas,initializeLine,halt){
   const fail=(code,message)=>loginIssue(halt,code,message);
   if(location.pathname!==callback)return fail('L02','予約台帳の入口からログインをお願いいたします。');
   let intent;
-  try{intent=JSON.parse(sessionStorage.getItem(intentKey))}
+  const params=new URLSearchParams(location.search),id=params.get('request');
+  try{
+    await staffTransit.claim(id,params,(at,step)=>({id,at,sent:step==='oauth'}));
+    const raw=sessionStorage.getItem(intentKey);
+    if(raw?.startsWith('#'))return fail('L03','有効なログインの記録と一致しません。');
+    intent=JSON.parse(raw);
+  }
   catch{return fail('L01','ログインの一時記録を読み取れませんでした。')}
-  const params=new URLSearchParams(location.search);
-  if(!intent?.id)return fail('L02','ログインを開始したタブの記録が見つかりません。');
+  if(!intent?.id)return fail('L02','このブラウザでログインの開始記録を確認できませんでした。');
   if(params.getAll('request').length!==1||intent.id!==params.get('request'))return fail('L03','ログインの開始時とお戻りの際の情報が一致しません。');
   const expired=()=>!Number.isSafeInteger(intent.at)||intent.at>Date.now()||Date.now()-intent.at>=600000;
   if(expired())return fail('L04','ログインの有効時間（10分）を過ぎました。');
@@ -401,8 +458,8 @@ async function staffLogin(gas,initializeLine,halt){
   if(!cached||(!intent.sent&&external)){
     // 認証を拒否・中断したときに再転送を繰り返さない。
     if(intent.sent||!external)return fail('L07','LINEからログイン結果を受け取れませんでした。');
-    saveIntent({...intent,sent:true});
     if(cached)liff.logout();
+    await staffTransit.save(intent.id,intent.at,'oauth',{...intent,sent:true});
     await liff.login({redirectUri:location.origin+callback+'?request='+encodeURIComponent(intent.id)});
     return false;
   }
