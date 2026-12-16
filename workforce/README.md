@@ -1,5 +1,7 @@
 # TLH Work Time：利用・開発・保守
 
+起動直後のシフト表示は[自動取得の順番と確認手順](AUTO-READ.md#first-month)を参照。最初の従業員シフトだけ、起動や通知の完了前に読み始められます。タブを開かなければシフト取得は発生しません。
+
 公開入口は https://tealabhokkaido.com/software/worktime/ 。制作元は **TEA LABORATORY HOKKAIDO/SOFTWARE/xxx**（部門名未定のためxxx）。コード正本はGitHub main、シフト編集データの正本は専用Sheet。GAS編集画面や生成HTMLを手で直しません。
 
 ## まず読む場所
