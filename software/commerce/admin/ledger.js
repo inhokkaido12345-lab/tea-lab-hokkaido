@@ -600,35 +600,139 @@ function reminders(orders){
   }))).sort((a,b)=>a.day.localeCompare(b.day));
 }
 
-// 店舗だけで使う感熱紙の印刷。A4の一覧と同じ確定明細から、1操作につき1枚を作る。
-// タブ内で記憶するのは印刷方式と紙幅だけ。予約番号・本文・認証情報は保存しない。
-const rollKey='tlh-commerce.roll.v1';
-function openRoll(){
-  const s=sheet(db.orders,day);
-  let prefs={};
-  try{prefs=JSON.parse(sessionStorage.getItem(rollKey))||{}}catch{}
-  const useStar=prefs.mode==='star'||(!prefs.mode&&(/Android|iPad|iPhone|iPod/i.test(navigator.userAgent)||
-    navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
-  const options=s.tickets.map(o=>`<option value="${esc(o.id)}">${o.live.time}　No. ${esc(o.id)}　${count(o.live)}個　${esc(label(o))}</option>`).join('');
-  popup('レジプリンター',`
-    <label>印刷する伝票<select id="roll-kind">
-      <option value="sample">試し刷り（架空の予約）</option>
-      ${s.total?'<option value="make">製造指示書　'+s.total+'個</option><optgroup label="受渡伝票　'+esc(day)+'">'+options+'</optgroup>':''}
-    </select></label>
-    <div style="display:grid;grid-template-columns:minmax(0,1fr) 6em;gap:10px">
-      <label>印刷方法<select id="roll-mode"><option value="pc">PC・通常印刷</option><option value="star" ${useStar?'selected':''}>スマホ・iPad／PassPRNT</option></select></label>
-      <label>用紙幅<select id="roll-width"><option value="80">80 mm</option><option value="58" ${prefs.width===58?'selected':''}>58 mm</option></select></label>
-    </div>
-    <p class="small" id="roll-hint"></p>`,'print','印刷内容を確認','roll');
-  const hint=()=>$('roll-hint').textContent=$('roll-mode').value==='star'?
-    '先にStar PassPRNTの「プリンタ設定」で対象の1台を選んでください。AndroidではChrome、iPhone・iPadではSafariからのご利用をおすすめします。':
-    '印刷先にレジプリンターを選んでください。PDFやOneNoteを選ぶと紙は出ません。一覧にない場合は先にPCへプリンターを追加してください。用紙幅を合わせ、倍率100％、ヘッダーとフッターはオフにします。';
-  $('roll-mode').onchange=hint;hint();
+// 帳票を選んでから用紙を決める。端末に残すのは用紙と出力方法の組み合わせだけ。
+// 予約番号・氏名・印刷本文は保存しない。共有端末でも別の予約を自動で再選択しない。
+const printKey='tlh-commerce.print.v2';
+const paperNames={'80':'レジロール 80 mm','58':'レジロール 58 mm',A4:'A4'};
+const mobilePrinter=()=>/Android|iPad|iPhone|iPod/i.test(navigator.userAgent)||
+  navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+let temporaryPrintChoice;
+function readPrintChoice(){
+  let value=temporaryPrintChoice;
+  try{value=value||localStorage.getItem(printKey)}catch{}
+  if(!/^(80|58|A4):(pc|star)$/.test(value))return {paper:'80',mode:mobilePrinter()?'star':'pc'};
+  const [paper,mode]=value.split(':');
+  return {paper,mode};
+}
+function savePrintChoice(paper,mode){
+  const value=paper+':'+mode;
+  if(!/^(80|58|A4):(pc|star)$/.test(value))throw Error('用紙と印刷方法を選び直してください。');
+  try{
+    localStorage.setItem(printKey,value);
+    temporaryPrintChoice=null;
+  }catch{
+    temporaryPrintChoice=value;
+    toast('このブラウザでは印刷設定を保存できないため、画面を開いている間だけ使用します。');
+  }
+}
+function printFields(){
+  const {paper,mode}=readPrintChoice();
+  const option=(value,title,selected)=>`<option value="${value}" ${selected===value?'selected':''}>${title}</option>`;
+  return `<label>用紙<select id="print-paper">${['80','58','A4'].map(k=>option(k,paperNames[k],paper)).join('')}</select></label>
+    <div id="print-method" ${paper==='A4'?'hidden':''}><label>印刷方法<select id="roll-mode">
+    ${option('pc','PC・通常印刷',mode)}${option('star','スマホ・iPad／PassPRNT',mode)}</select></label></div>
+    <p class="small" id="roll-hint" aria-live="polite">${printHint(paper,mode)}</p>`;
+}
+function printHint(paper,mode){
+  if(paper==='A4')return '送信先をA4用のプリンターに切り替えてください。レジプリンターに送ると紙が余分に出ます。';
+  if(mode==='star')return 'Star PassPRNTの「プリンタ設定」で印刷先を指定してください。';
+  return 'MCP31の用紙は「'+(paper==='58'?'48':'72')+'mm x Receipt」。余白なし、倍率100％、ヘッダーとフッターはオフにしてください。';
+}
+function printSettings(){
+  const {paper}=readPrintChoice();
+  return `<section class="stack plate" id="print-settings">
+    <h2>印刷設定</h2><p class="small">用紙と印刷方法をこのブラウザに記憶します。各伝票の印刷時にも変更できます。</p>
+    <fieldset class="stack" ${db.frozen?'disabled':''}>${printFields()}</fieldset>
+    <h3>レジロールの試し刷り</h3>
+    <p class="small" id="sample-help">${sampleHelp(paper)}</p>
+    <div class="actions">${button('print','試し刷り（架空の予約）','primary','sample',paper==='A4')}</div>
+    </section>`;
+}
+function sampleHelp(paper){
+  return paper==='A4'?'試し刷りにはレジロールを選んでください。':'架空の予約 No. 016 で、印字位置と左右の端を確認します。予約は登録されません。';
+}
+// 全予約から開いた場合、カレンダーで選択中の日と実際の受取日が異なることがある。
+// 画面全体の日付を動かさず、確定明細の受取日だけを印刷に使う。
+function openPrint(id){
+  const make=id==='make',daily=id==='ticket';
+  const order=make||daily?null:db.orders.find(o=>o.id===id);
+  const date=make||daily?day:order?.live?.day;
+  if(!date||db.frozen)return;
+  const s=sheet(db.orders,date);
+  if(!s.total)throw Error('確定したご予約がございません。');
+  const summary=make?s.tickets.length+'件　計'+s.total+'個':daily?'':order.live.time+'　No. '+esc(id)+'　'+count(order.live)+'個';
+  const options=daily?s.tickets.map(o=>`<option value="${esc(o.id)}">${o.live.time}　No. ${esc(o.id)}　${count(o.live)}個　${esc(label(o))}</option>`).join(''):'';
+  popup(make?'製造指示書を印刷':'受渡伝票を印刷',`
+    <div><b>${dateText(date)}</b>${summary?'<p>'+summary+'</p>':''}</div>
+    ${order?.request?'<p class="warning">変更申請中のため、確定済みの内容を印刷します。</p>':''}
+    ${printFields()}
+    ${daily?`<label>印刷する予約<select id="roll-kind" required>
+      <option value="">予約番号を選択</option><option value="all">一括印刷　全${s.tickets.length}件</option>${options}
+    </select></label>`:''}
+    <p id="print-scope" class="small" aria-live="polite"></p>`,'print','印刷内容を確認',id);
+  $('prompt').dataset.date=date;
+  $('prompt').dataset.version=String(db.seq);
+  updatePrintOptions();
+}
+function updatePrintOptions(){
+  const paper=$('print-paper').value,mode=$('roll-mode').value,a4=paper==='A4';
+  $('print-method').hidden=a4;
+  $('roll-hint').textContent=printHint(paper,mode);
+  if($('print-settings')){
+    $('sample-help').textContent=sampleHelp(paper);
+    $('print-settings').querySelector('[data-do=print]').disabled=a4||db.frozen;
+    return;
+  }
+  const select=$('roll-kind'),next=$('prompt').querySelector('[data-do=print]');
+  if(select){
+    const all=select.querySelector('[value=all]');
+    all.disabled=!a4;all.hidden=!a4;
+    if(!a4&&select.value==='all')select.value='';
+    if(!select.value&&a4)select.value='all';
+    const tickets=select.querySelectorAll('option:not([value=""]):not([value="all"])');
+    if(!select.value&&tickets.length===1)select.value=tickets[0].value;
+  }
+  next.disabled=!!(select&&!select.value);
+  next.textContent=a4?'印刷画面を開く':'印刷内容を確認';
+  $('print-scope').textContent=a4&&next.dataset.id!=='make'?
+    'A4の受渡伝票にはお名前とご要望が載ります。':select?'レジロールでは予約ごとに1枚ずつ印刷します。':'';
+}
+document.addEventListener('change',event=>{
+  if(page!=='admin'||!['print-paper','roll-mode','roll-kind'].includes(event.target.id))return;
+  updatePrintOptions();
+  if($('print-settings'))savePrintChoice($('print-paper').value,$('roll-mode').value);
+});
+// 台帳の再取得中に用紙や予約が入れ替わらないようにする。共通の通信処理が
+// aria-busy を外すタイミングで解除するため、通信エラー時も選び直せる。
+document.addEventListener('click',event=>{
+  const next=event.target.closest('[data-do="print"]');
+  if(!remote||!next||busy||next.disabled)return;
+  const fields=next.closest('#print-settings,#prompt').querySelectorAll('select');
+  for(const field of fields)field.disabled=true;
+  const observer=new MutationObserver(()=>{
+    if(next.hasAttribute('aria-busy'))return;
+    observer.disconnect();
+    for(const field of fields)field.disabled=false;
+  });
+  observer.observe(next,{attributes:true,attributeFilter:['aria-busy']});
+},true);
+// app.js が権限と台帳の最新版を再取得した後にだけ呼ぶ。用紙を変えても同じ確認を通る。
+function printDay(id){
+  const sample=id==='sample',form=sample?$('print-settings'):$('prompt');
+  if(!form||!db||db.frozen)return;
+  const date=sample?day:form.dataset.date;
+  if(!sample&&(!modal.open||String(db.seq)!==form.dataset.version))throw Error('もう一度伝票を選んでください。');
+  const kind=id==='ticket'?$('roll-kind').value:id;
+  const paper=$('print-paper').value,mode=$('roll-mode').value;
+  if(!kind||(kind==='all'&&paper!=='A4')||(sample&&paper==='A4'))throw Error('用紙と印刷する伝票をご確認ください。');
+  savePrintChoice(paper,mode);
+  if(paper==='A4')return printA4(kind,date);
+  previewRoll(kind,date,Number(paper),mode);
 }
 
 // 横長の表は「商品 → 味 → 時刻と予約番号の内訳」に組み直す。
 // 氏名・電話・自由記入欄は他のアプリへ渡さない。受け渡し時は台帳で確認する。
-function rollMarkup(kind){
+function rollMarkup(kind,day){
   const sample=kind==='sample',make=kind==='make',s=sheet(db.orders,day);
   const row=(a,b)=>`<div class="r-pair"><span>${esc(a)}</span><b>${esc(b)}</b></div>`;
   const test=sample||rehearsal||!remote;
@@ -697,21 +801,20 @@ function passPrintTarget(markup,width){
   return /Android/i.test(navigator.userAgent)?
     url.replace(/^starpassprnt:/,'intent:')+'#Intent;scheme=starpassprnt;package=jp.star_m.passprnt;end':url;
 }
-function previewRoll(){
-  const kind=$('roll-kind').value,mode=$('roll-mode').value,width=$('roll-width').value==='58'?58:80;
-  const star=mode==='star',mm=width===58?48:72,markup=rollMarkup(kind),checked=Date.now(),version=db.seq;
-  try{sessionStorage.setItem(rollKey,JSON.stringify({mode,width}))}catch{}
+function previewRoll(kind,day,width,mode){
+  const star=mode==='star',mm=width===58?48:72,markup=rollMarkup(kind,day),checked=Date.now(),version=db.seq;
   popup('印刷内容の確認',`<style>${rollStyles}</style>
     <div id="roll-proof" style="width:${mm}mm;max-width:100%;margin:auto">${markup}</div>
-    <p class="small">${width} mm　${star?'Star PassPRNTに切り替わります。':'印刷画面でプリンターをご確認ください。'}</p>
+    <p class="small">${paperNames[width]}　${star?'Star PassPRNTに切り替わります。':printHint(String(width),mode)}</p>
     ${star?'<a id="roll-go" href="#" rel="noreferrer" style="background:var(--ink);color:white;text-align:center;padding:10px;text-decoration:none">PassPRNTで印刷</a><p id="roll-result" role="status" class="small"></p>':
       '<button type="button" class="primary" id="roll-go">印刷画面を開く</button>'}`);
   // タップ時に期限と版を確認してからリンクを設定。通信やタイマーを挟むと
   // Chromeが利用者の操作に伴うアプリ起動と判断できない場合がある。
+  modal.scrollTop=0;
   const go=$('roll-go');
   go.onclick=event=>{
     if(star&&go.getAttribute('aria-disabled')==='true'){event.preventDefault();return}
-    if(!modal.open||!db||db.frozen||db.seq!==version||Date.now()-checked>30000){
+    if(!go.isConnected||!modal.open||!db||db.frozen||db.seq!==version||Date.now()-checked>30000){
       event.preventDefault();
       modal.close();toast('印刷内容をもう一度ご確認ください。');return;
     }
@@ -737,12 +840,15 @@ function previewRoll(){
       return;
     }
     modal.close();modal.replaceChildren();
-    // ロール紙には固定長がないので、確認した伝票の高さに余白を足す。印刷終了後はA4に戻す。
-    const paper=$('paper'),length=Math.ceil(height*25.4/96)+8;
+    // MCP31のReceipt用紙は24000ドット（約3m）。短い固定長の@pageを指定すると
+    // Chromeはそれを約3mの中央に配置する。用紙寸法をドライバーに任せ、本文だけを
+    // 印字幅に収めて先頭に置く。末尾の白紙はReceipt設定で省くため下端に何も描かない。
+    const paper=$('paper');
     paper.innerHTML=`<style>${rollStyles}
-      @page{size:${width}mm ${length}mm;margin:0}
+      @page{size:auto;margin:0}
       @media print{#test-status,body:has(#test-status) #paper::before{display:none}
-        #paper .roll-slip{width:${mm}mm;margin:2mm auto}}
+        html,body,#paper{margin:0;padding:0;height:auto;min-height:0;background:white}
+        #paper .roll-slip{width:${mm}mm;max-width:100%;margin:0 auto;padding:.2em .25em 0}}
       </style>${markup}`;
     window.addEventListener('afterprint',()=>paper.replaceChildren(),{once:true});
     window.print();
@@ -825,8 +931,7 @@ function reports(s){
   <div class="metrics">${[['確定伝票',s.tickets.length+'件'],['製造数',s.total+'個'],['未引渡',s.held+'個']].map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')}</div>
   ${s.total?`<div class="matrixScroll" tabindex="0" role="region" aria-label="仕込みと受け渡しの数量表">${totals(s)}</div>`:'<p>この日の確定分はございません。</p>'}
   ${s.pending.length+s.moving.length?'<p class="warning">未回答のご予約が'+(s.pending.length+s.moving.length)+'件ございます。確定分のみを集計した暫定版です。</p>':''}
-  <div class="actions">${button('print','製造指示書を印刷','primary','make',!s.total)}${button('print','受渡伝票を印刷','','ticket',!s.total)}</div>
-  ${button('roll','レジプリンターで印刷')}
+  <div class="actions">${button('printMenu','製造指示書を印刷','primary','make',!s.total)}${button('printMenu','受渡伝票を印刷','','ticket',!s.total)}</div>
   </aside>`;
 }
 function calendar(){
@@ -975,6 +1080,7 @@ function adminPage(){
   if(tab==='day')panel=`<section id="calendar" class="stack">${calendar()}</section><section id="daily">${dailyLedger()}</section>`;
   else if(tab==='menu')panel=catalogPage();
   else if(tab==='alerts')panel=alertsPage();
+  else if(tab==='printing')panel=printSettings();
   else{
     const list=orderedRecords(waiting);
     panel=`<input type="search" id="order-search" placeholder="予約番号・お受け取り名で検索" aria-label="予約番号・お受け取り名で検索" autocomplete="off" value="${esc(orderSearch)}">
@@ -988,7 +1094,7 @@ function adminPage(){
     ${button('setIntake',db.accepting?'受付を停止':'受付を再開','', '',!db.canOpen)}</div>`}
   ${overdue.length?`<p class="warning">お渡し記録の確認が必要です　${overdue.map(o=>button('openReview','予約 '+o.id,'link',o.id)).join('')}</p>`:''}
   ${reviewBanner(waiting)}
-  <div class="tabs">${nav([['day','カレンダー'],['all','全予約'+(waiting.length?'（未回答 '+waiting.length+'）':'')],['menu','商品設定'],['alerts','通知予定・履歴']],tab,'tab')}</div>
+  <div class="tabs">${nav([['day','カレンダー'],['all','全予約'+(waiting.length?'（未回答 '+waiting.length+'）':'')],['menu','商品設定'],['alerts','通知予定・履歴'],['printing','印刷設定']],tab,'tab')}</div>
   ${tab==='day'?panel:`<section class="stack catalog">${panel}</section>`}`;
 }
 function deliveryList(){
@@ -996,15 +1102,19 @@ function deliveryList(){
   const states={pending:'送信待ち',expired:'期限経過',failed:'送信失敗'};
   return '<h2>LINE通知の確認</h2>'+table(['番号','宛先','内容','状況'],db.delivery.map(j=>[j.number,j.audience==='store'?'店舗':'お客様',kind[j.kind],states[j.state]]));
 }
-function printDay(kind){
-  if(kind==='roll')return previewRoll();
-  const s=sheet(db.orders,day),make=kind==='make';
+// A4の日別一括と個別の両方で、見出しの件数と個数は実際に印刷する対象に合わせる。
+function printA4(kind,day){
+  const make=kind==='make',all=make||kind==='all';
+  const s=sheet(all?db.orders:db.orders.filter(o=>o.id===kind),day);
+  if(!s.total)throw Error('確定したご予約がございません。');
+  modal.close();modal.replaceChildren();
   $('paper').innerHTML=`<h1>The TEA　${make?'製造指示書':'受渡伝票'}</h1>
   <p>ココノススキノ店　${remote?'':'試作　'}${s.pending.length+s.moving.length?'暫定・未回答あり':''}　台帳第${db.seq}版　${remote?'出力日時':'試験時計'} ${now.replace('T',' ')}</p>
   <p>受取日　${dateText(day)}　　着手日　${dateText(shift(day,-2))}　　${s.tickets.length}件　${s.total}個</p>
   ${make?totals(s,true):s.tickets.map(o=>`<article><h2>${day}　${o.live.time}　No. ${o.id}　${esc(o.live.alias)} 様</h2>
   <p>予約第${o.rev}版　台帳第${db.seq}版　${o.closed?label(o):'□ ご予約の照合　　□ お会計　　□ お渡し'}</p>${lines(o.live)}
   <p>${o.live.note?'お客様のご要望　'+esc(o.live.note):''}</p></article>`).join('')}`;
+  window.addEventListener('afterprint',()=>$('paper').replaceChildren(),{once:true});
   window.print();
 }
 // 宛先はサーバーだけが知る。画面の予約番号と版を照合し、手入力した宛先には送れない。
@@ -1037,7 +1147,10 @@ function contactActions(o){
   const states={pending:'送信待ち',accepted:'LINE受付済み（到達未確認）',expired:'期限経過',failed:'送信失敗',obsolete:'予約更新により停止'};
   const logs=history.length?`<details class="contact-log"><summary>LINE連絡履歴　${history.length}件　${states[history[0].state]}</summary>
     ${history.map(h=>`<p class="small">${esc(h.at.replace('T',' '))}　${states[h.state]}</p><p class="contact-text">${esc(h.text)}</p>`).join('')}</details>`:'';
-  return (o.closed?'':button('contact','LINEでご連絡','link',o.id))+logs;
+  // 店舗の予約詳細の末尾にまとめる。未承認の新規申請と取り消し済みの予約には確定分がない。
+  const ticket=o.live?button('printMenu','受渡伝票を印刷','',o.id):'';
+  const contact=o.closed?'':button('contact','LINEでご連絡','link',o.id);
+  return (ticket||contact?'<div class="actions">'+ticket+contact+'</div>':'')+logs;
 }
 function composeContact(o,body='',template=0){
   const v=o.request||o.live;
@@ -1067,7 +1180,7 @@ function previewContact(o){
   $('prompt').dataset.template=template;
 }
 function ledgerAction(op,id){
-  if(op==='roll')return openRoll();
+  if(op==='printMenu')return openPrint(id);
   if(op==='setIntake'){
     const open=!db.accepting;
     return confirmCommand({op,open,version:db.seq},open?'ご予約の受付を再開':'ご予約の受付を停止',
