@@ -432,11 +432,12 @@
     魔改造：script追加/移動は起動テスト・固定UI参照・READMEを同期。認可や保存を自動化しない。
   -->
   <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="/account/staff-session.js?v=4923c387d36cb5cb"></script>
   <script data-time-liff-init>
     // Start the one existing SDK init while same-origin controllers load; do not start
     // any authentication UI, token access, POST, or workplace action before the final bootstrap.
     const tlhHomeLiffInit=(()=>{
-      const startedAt=Date.now(),sdk=window.liff;
+      const startedAt=Date.now(),sdk=(window.TlhStaff?.time||window.liff);
       if(!sdk||typeof sdk.init!=='function')return null;
       let timer;
       const timeout=new Promise((_resolve,reject)=>{
@@ -463,17 +464,17 @@
   <script src="punch.js?v=20261122-receipt2"></script>
   <script src="daily-summary.js?v=20261121-today1"></script>
   <script src="monthly-work-summary.js?v=20261121-today1"></script>
-  <script src="attendance-journal.js?v=20261121-today1"></script>
+  <script src="attendance-journal.js?v=0c34bf4ae707a724"></script>
   <script src="shell.js?v=UI2-20261103"></script>
   <script src="auto-read.js?v=20261216-first-shift1"></script>
   <script src="common-affiliation-info.js"></script>
 <script src="company-employment-info.js"></script>
-  <script src="account-info.js?v=20261105-more1"></script>
+  <script src="account-info.js?v=7d6055df686923f2"></script>
   <script src="schedule-view.js?v=20261111-maint1"></script>
   <script src="schedule-report.js?v=20261111-maint1"></script>
-  <script src="schedule.js?v=20261111-off1"></script>
+  <script src="schedule.js?v=c079797add655d5f"></script>
   <script src="schedule-management-contract.js?v=20261111-issues1"></script>
-  <script src="schedule-management.js?v=20261201-publish-wait2"></script>
+  <script src="schedule-management.js?v=5c577b99ee6acfef"></script>
   <script src="schedule-workspace.js?v=20261110-lazy-init1"></script>
   <script src="layout.js?v=20261110-management1"></script>
   <script src="admin-access.js?v=20261108-batch1"></script>
@@ -512,12 +513,12 @@
     const homeLoginButton=document.getElementById('home-line-login');
     let homeLoginReady=false,homeLoginPending=false,homeLoginStopped=false;
     homeLoginButton.addEventListener('click',()=>{
-      if(!homeLoginReady||homeLoginPending||homeLoginStopped||window.liff.isInClient())return;
+      if(!homeLoginReady||homeLoginPending||homeLoginStopped||(window.TlhStaff?.time||window.liff).isInClient())return;
       homeLoginPending=true;homeLoginButton.disabled=true;
       document.getElementById('staff-load-status').textContent='LINEログインへ進みます。完了するとこの画面へ戻ります。';
       try{
-        if(window.liff.isLoggedIn()){window.location.reload();return;}
-        window.liff.login({redirectUri:window.location.origin+window.location.pathname});
+        if((window.TlhStaff?.time||window.liff).isLoggedIn()){window.location.reload();return;}
+        (window.TlhStaff?.time||window.liff).login({redirectUri:window.location.origin+window.location.pathname});
       }catch(_error){
         homeLoginPending=false;homeLoginButton.disabled=false;
         document.getElementById('staff-load-status').textContent='LINEログインを開始できませんでした。もう一度お試しください。';
@@ -548,27 +549,27 @@
     }
     const layoutNavigation = TlhWorkforceLayout.init({onActivate:loadVisiblePane});
     // 初期表示は管理不可。署名付きの読取成功だけでナビを有効化し、保存処理は従来どおり毎回認可。
-    const adminOverview = TlhAdminOverview.init({gasUrl:GAS_URL,liff:window.liff,autoLoad:false,select:document.getElementById('maintenance-code'),canRefresh:()=>!document.getElementById('maintenance-target-fields').disabled});
+    const adminOverview = TlhAdminOverview.init({gasUrl:GAS_URL,liff:(window.TlhStaff?.time||window.liff),autoLoad:false,select:document.getElementById('maintenance-code'),canRefresh:()=>!document.getElementById('maintenance-target-fields').disabled});
     // 別ページから#managerへ戻るときも、最新権限の確認成功後だけ管理タブを開く。
-    const adminAccess = TlhAdminAccess.init({gasUrl:GAS_URL,liff:window.liff,readTransport:homeReads,
+    const adminAccess = TlhAdminAccess.init({gasUrl:GAS_URL,liff:(window.TlhStaff?.time||window.liff),readTransport:homeReads,
       frame:document.getElementById('admin-access-frame'),status:document.getElementById('admin-access-status'),
       onState:(allowed,reason)=>{homeAdminAllowed=allowed;layoutNavigation.setAdminAllowed(allowed);adminOverview.setAllowed(allowed);document.getElementById('admin-demo-panel').hidden=!allowed;document.getElementById('personal-demo-panel').hidden=!allowed;if(allowed){if(window.location.hash==='#manager-schedule')layoutNavigation.open('manager','schedule');else if(window.location.hash==='#manager')layoutNavigation.open('manager');autoReads.once('overview',()=>homeReady&&homeAdminAllowed,true);loadVisiblePane(homePane);}else if(homeReady&&['denied','unavailable'].includes(reason)){loadVisiblePane(homePane);}}});
     TlhWorkforceShell.init();
     // 既存LIFFを共用し、ここでは初期化だけ。その他を開くまで本人情報の追加通信を行わない。
     // data-bootstrapを付けると単独ページ用のliff.init/即時loadも動くため、このscriptには付けない。
-    TlhAccountInfo.init({gasUrl:GAS_URL,liff:window.liff});
+    TlhAccountInfo.init({gasUrl:GAS_URL,liff:(window.TlhStaff?.time||window.liff)});
     const homeDay = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     document.getElementById('schedule-month').value=homeDay.slice(0,7);
     document.getElementById('schedule-scope').value=Number(homeDay.slice(8))<=15?'FIRST':'SECOND';
     // 同じページのcontrollerを使い、LIFFを二重初期化せず、タブの初回表示で読取だけを開始する。
-    scheduleWorkspace=TlhScheduleWorkspace.init({gasUrl:GAS_URL,liff:window.liff,autoReads,visible:()=>homeReady&&homePane==='schedule',adminVisible:()=>homeReady&&homePane==='manager'&&homeManagerCategory==='schedule',adminAllowed:()=>homeAdminAllowed});
+    scheduleWorkspace=TlhScheduleWorkspace.init({gasUrl:GAS_URL,liff:(window.TlhStaff?.time||window.liff),autoReads,visible:()=>homeReady&&homePane==='schedule',adminVisible:()=>homeReady&&homePane==='manager'&&homeManagerCategory==='schedule',adminAllowed:()=>homeAdminAllowed});
     if(window.location.hash==='#schedule')layoutNavigation.open('schedule');
     document.getElementById('journal-month').value = homeDay.slice(0,7);
-    const homeJournal=TlhAttendanceJournal.init({gasUrl:GAS_URL,liff:window.liff,readTransport:homeReads,cards:document.getElementById('journal-cards'),today:true,audience:'employee'});
-    TlhDemoInvitation.init({ gasUrl: GAS_URL, liff: window.liff });
-    TlhStaffEnrollment.init({ gasUrl: GAS_URL, liff: window.liff });
-    TlhStaffMaintenance.init({ gasUrl: GAS_URL, liff: window.liff });
-    TlhWorkState.init({ gasUrl: GAS_URL, liff: window.liff });
+    const homeJournal=TlhAttendanceJournal.init({gasUrl:GAS_URL,liff:(window.TlhStaff?.time||window.liff),readTransport:homeReads,cards:document.getElementById('journal-cards'),today:true,audience:'employee'});
+    TlhDemoInvitation.init({ gasUrl: GAS_URL, liff: (window.TlhStaff?.time||window.liff) });
+    TlhStaffEnrollment.init({ gasUrl: GAS_URL, liff: (window.TlhStaff?.time||window.liff) });
+    TlhStaffMaintenance.init({ gasUrl: GAS_URL, liff: (window.TlhStaff?.time||window.liff) });
+    TlhWorkState.init({ gasUrl: GAS_URL, liff: (window.TlhStaff?.time||window.liff) });
     let punchWriteUnsettled=false;
     function setHomeAttendanceBlocked(value){
       if(punchWriteUnsettled===value)return;
@@ -576,7 +577,7 @@
       homeJournal.setPunchPending(value);homeDaily.setPunchPending(value);homeMonthly.setPunchPending(value);
       autoReads.invalidate(['today','daily','monthly']);
     }
-    TlhPunch.init({ gasUrl: GAS_URL, liff: window.liff,readTransport:homeReads,
+    TlhPunch.init({ gasUrl: GAS_URL, liff: (window.TlhStaff?.time||window.liff),readTransport:homeReads,
       onWriteDispatched:()=>setHomeAttendanceBlocked(true),
       onReadReady:()=>setHomeAttendanceBlocked(false), // 旧操作を拒否した後は、明示確認済みの新しい状態だけで解除する。
       // 固定名と時間だけの診断。token/打刻ID/本人情報をログへ渡さず、業務の成否判定には使わない。
@@ -586,8 +587,8 @@
       autoReads.together(['punch','today'],()=>homeReady&&homePane==='employee',true);
       autoReads.together(['daily','monthly'],()=>homeReady&&homePane==='records',true);
     }});
-    const homeDaily=TlhDailySummary.init({ gasUrl: GAS_URL, liff: window.liff,readTransport:homeReads });
-    const homeMonthly=TlhMonthlyWorkSummary.init({ gasUrl: GAS_URL, liff: window.liff,readTransport:homeReads });
+    const homeDaily=TlhDailySummary.init({ gasUrl: GAS_URL, liff: (window.TlhStaff?.time||window.liff),readTransport:homeReads });
+    const homeMonthly=TlhMonthlyWorkSummary.init({ gasUrl: GAS_URL, liff: (window.TlhStaff?.time||window.liff),readTransport:homeReads });
     const bridgeSection = document.getElementById('bridge-section');
     const bridgeStatus = document.getElementById('bridge-status');
     const bridgeButton = document.getElementById('bridge-button');
@@ -709,7 +710,7 @@
         bridgeStatus.textContent =
           '通信成功 — PONGを受信しました。\n' +
           '往復所要時間: ' + String(Date.now() - bridgeStartedAt) + 'ms\n' +
-          'LINEアプリ内: ' + String(liff.isInClient()) + '\n' +
+          'LINEアプリ内: ' + String((window.TlhStaff?.time||window.liff).isInClient()) + '\n' +
           'LINEの認証情報は送信していません。';
       } else {
         bridgeStatus.textContent =
@@ -829,7 +830,7 @@
     authButton.addEventListener('click', function() {
       if (authNonce) return;
 
-      if (!window.liff || !liff.isLoggedIn()) {
+      if (!(window.TlhStaff?.time||window.liff) || !(window.TlhStaff?.time||window.liff).isLoggedIn()) {
         authStatus.textContent =
           'LINEログインが必要です。MINI Appを開き直してください。';
         return;
@@ -837,7 +838,7 @@
 
       // クリックされた時点でLINE SDKからtokenを取得する。
       // tokenをglobal stateやlocalStorageへ保管しない。
-      const idToken = liff.getIDToken();
+      const idToken = (window.TlhStaff?.time||window.liff).getIDToken();
       if (typeof idToken !== 'string' || idToken.length === 0) {
         authStatus.textContent = 'LINE ID tokenを取得できませんでした。';
         return;
@@ -965,12 +966,12 @@
     accountButton.addEventListener('click', function() {
       if (accountNonce) return;
 
-      if (!window.liff || !liff.isLoggedIn()) {
+      if (!(window.TlhStaff?.time||window.liff) || !(window.TlhStaff?.time||window.liff).isLoggedIn()) {
         accountStatusElement.textContent = 'LINEログインが必要です。';
         return;
       }
 
-      const idToken = liff.getIDToken();
+      const idToken = (window.TlhStaff?.time||window.liff).getIDToken();
       if (typeof idToken !== 'string' || idToken.length === 0) {
         accountStatusElement.textContent = 'LINE ID tokenを取得できません。';
         return;
@@ -1085,12 +1086,12 @@
 
     signupButton.addEventListener('click', function() {
       if (signupNonce) return;
-      if (!window.liff || !liff.isLoggedIn()) {
+      if (!(window.TlhStaff?.time||window.liff) || !(window.TlhStaff?.time||window.liff).isLoggedIn()) {
         signupStatus.textContent =
           'LINEアプリでログインしてから操作してください。';
         return;
       }
-      const idToken = liff.getIDToken();
+      const idToken = (window.TlhStaff?.time||window.liff).getIDToken();
       if (typeof idToken !== 'string' || idToken.length === 0) {
         signupStatus.textContent = 'LINE ID tokenを取得できません。';
         return;
@@ -1207,11 +1208,11 @@
 
     adminButton.addEventListener('click', function() {
       if (adminNonce) return;
-      if (!window.liff || !liff.isLoggedIn()) {
+      if (!(window.TlhStaff?.time||window.liff) || !(window.TlhStaff?.time||window.liff).isLoggedIn()) {
         adminStatus.textContent = 'LINEログインが必要です。';
         return;
       }
-      const idToken = liff.getIDToken();
+      const idToken = (window.TlhStaff?.time||window.liff).getIDToken();
       if (typeof idToken !== 'string' || idToken.length === 0) {
         adminStatus.textContent = 'LINE ID tokenを取得できません。';
         return;
@@ -1270,7 +1271,7 @@
       );
 
       try {
-        if (!tlhHomeLiffInit || tlhHomeLiffInit.sdk!==window.liff) {
+        if (!tlhHomeLiffInit || tlhHomeLiffInit.sdk!==(window.TlhStaff?.time||window.liff)) {
           const error = new Error('LIFF SDKを読み込めませんでした。');
           error.code = 'LIFF_SDK_MISSING';
           throw error;
@@ -1290,27 +1291,27 @@
         setStatus(
           '診断 3/4 — LIFF初期化に成功しました',
           '診断版: ' + DIAGNOSTIC_VERSION + '\n' +
-          'LINEアプリ内: ' + String(liff.isInClient()) + '\n' +
-          'LINEログイン済み: ' + String(liff.isLoggedIn()) + '\n' +
+          'LINEアプリ内: ' + String((window.TlhStaff?.time||window.liff).isInClient()) + '\n' +
+          'LINEログイン済み: ' + String((window.TlhStaff?.time||window.liff).isLoggedIn()) + '\n' +
           'ID tokenの取得可否を検査しています。',
           false, true
         );
 
         /**
-         * LIFF公式APIから raw ID token を取得する。
+         * 端末セッション利用時はページ内照合番号、初回登録時はLINEの証明を取得する。
          *
          * この段階ではtokenの存在だけを確認する。
          * 値・一部文字列・長さ・JWT payloadを画面にもconsoleにも出さず、
          * localStorage等へ保存せず、サーバーへ送信しない。
          *
-         * raw tokenは次段階で安全なPOST経路が確立した後にのみ、
+         * 端末の照合番号は送信時に短時間の署名へ変換する。LINE証明は必要な場合のみ、
          * 各controllerの明示操作でGASへ送り、公式APIで検証する。
          *
          * "openid" scopeが未許可だとnull相当になる。
          * LIFFログイン成功だけでは本人認証完了とは見なさない。
          */
-        if (!liff.isLoggedIn()) {
-          if(!liff.isInClient()&&typeof liff.login==='function'){
+        if (!(window.TlhStaff?.time||window.liff).isLoggedIn()) {
+          if(!(window.TlhStaff?.time||window.liff).isInClient()&&typeof (window.TlhStaff?.time||window.liff).login==='function'){
             homeLoginReady=true;homeLoginButton.hidden=false;homeLoginButton.disabled=false;
             document.getElementById('staff-load-status').textContent='LINEログインが必要です。下のボタンから進んでください。';
             setStatus('LINEログインが必要です','ログイン後、この画面へ戻って勤務情報を確認できます。',false);
@@ -1321,7 +1322,7 @@
           throw error;
         }
 
-        const idToken = liff.getIDToken();
+        const idToken = (window.TlhStaff?.time||window.liff).getIDToken();
 
         if (typeof idToken !== 'string' || idToken.length === 0) {
           const error = new Error(
@@ -1336,12 +1337,12 @@
         const lines = [
           '診断版: ' + DIAGNOSTIC_VERSION,
           'liff.init: 成功',
-          'LINEアプリ内: ' + String(liff.isInClient()),
-          'LINEログイン済み: ' + String(liff.isLoggedIn()),
+          'LINEアプリ内: ' + String((window.TlhStaff?.time||window.liff).isInClient()),
+          'LINEログイン済み: ' + String((window.TlhStaff?.time||window.liff).isLoggedIn()),
           'LINE ID token取得: 成功（token値は非表示）',
           'GAS側の本人確認: 下のボタンで別途確認',
-          'LIFF SDK: ' + String(liff.getVersion ? liff.getVersion() : 'unknown'),
-          'OS: ' + String(liff.getOS ? liff.getOS() : 'unknown'),
+          'LIFF SDK: ' + String((window.TlhStaff?.time||window.liff).getVersion ? (window.TlhStaff?.time||window.liff).getVersion() : 'unknown'),
+          'OS: ' + String((window.TlhStaff?.time||window.liff).getOS ? (window.TlhStaff?.time||window.liff).getOS() : 'unknown'),
           '初期化所要時間: ' + String(initDurationMs) + 'ms',
         ];
 

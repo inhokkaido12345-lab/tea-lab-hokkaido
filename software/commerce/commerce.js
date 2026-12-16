@@ -200,7 +200,7 @@ const commerceConnection=(()=>{
   }
   async function request(command,version=generation){
     if(stopped)throw Error('再読み込みをお願いいたします。');
-    const proof=staffPage?liff.getIDToken():liff.getAccessToken();
+    const proof=staffPage?(window.TlhStaff?.token()?window.TlhStaff.proof():liff.getIDToken()):liff.getAccessToken();
     if(!proof){halt('LINEでの本人確認が必要です。');throw Error('本人確認が必要です。')}
     let response;
     const started=Date.now();

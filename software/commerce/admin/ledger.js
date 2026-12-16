@@ -200,7 +200,7 @@ const commerceConnection=(()=>{
   }
   async function request(command,version=generation){
     if(stopped)throw Error('再読み込みをお願いいたします。');
-    const proof=staffPage?liff.getIDToken():liff.getAccessToken();
+    const proof=staffPage?(window.TlhStaff?.token()?window.TlhStaff.proof():liff.getIDToken()):liff.getAccessToken();
     if(!proof){halt('LINEでの本人確認が必要です。');throw Error('本人確認が必要です。')}
     let response;
     const started=Date.now();
@@ -407,6 +407,7 @@ function offerLineLedger(button,recovery=false){
 // 本人が押したときだけ、今のタブから新しい照合番号でやり直す。
 async function beginStaffLogin(halt){
   try{
+    if(!previewPath&&await window.TlhStaff?.begin('ledger')){location.replace(entry);return}
     const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
     const at=Date.now();
     await staffTransit.save(id,at,'start',{id,at});
@@ -438,6 +439,7 @@ function loginIssue(halt,code,message){
 async function staffLogin(gas,initializeLine,halt){
   if(window!==window.top||location.origin!=='https://tealabhokkaido.com')throw Error();
   if([entry,entry+'index.html'].includes(location.pathname)){
+    if(!previewPath&&await window.TlhStaff?.restore())return true;
     mainView.innerHTML=`<div class="wrap"><header class="bar">${brandHeader}</header>
       <main class="stack hero"><h1>予約台帳</h1><button type="button">TLH Accountでログイン</button></main></div>`;
     const button=mainView.querySelector('button');
@@ -490,6 +492,7 @@ async function staffLogin(gas,initializeLine,halt){
   sessionStorage.removeItem(intentKey);
   if(sessionStorage.getItem(intentKey)!==null)return fail('L01','一時記録を消去できませんでした。');
   history.replaceState(null,'',entry);
+  if(!previewPath&&window.TlhStaff)await window.TlhStaff.enroll('ledger',liff.getIDToken());
   mainView.querySelector('p').textContent='TLH Accountの所属と予約管理権限を確認しております。';
   return true;
 }

@@ -286,10 +286,10 @@
   global.TlhSchedule=Object.freeze({init,validate,validateMonth,validatePlan:validPlan,createLoginRecovery});
   if(document.currentScript?.dataset.bootstrap==='true')global.addEventListener('DOMContentLoaded',async()=>{
     const login=document.getElementById('schedule-login'),status=document.getElementById('schedule-status');
-    try{global.TlhAutoRead.init();await global.liff.init({liffId:'2011940133-JXUDzLnG'});if(!global.liff.isLoggedIn()){createLoginRecovery({button:login,liff:global.liff,failed:()=>{status.textContent='LINEログインを開始できませんでした。';}}).require();status.textContent='LINEログインが必要です。';status.setAttribute('aria-busy','false');return;}
+    try{global.TlhAutoRead.init();await (global.TlhStaff?.time||global.liff).init({liffId:'2011940133-JXUDzLnG'});if(!(global.TlhStaff?.time||global.liff).isLoggedIn()){createLoginRecovery({button:login,liff:(global.TlhStaff?.time||global.liff),failed:()=>{status.textContent='LINEログインを開始できませんでした。';}}).require();status.textContent='LINEログインが必要です。';status.setAttribute('aria-busy','false');return;}
       document.getElementById('schedule-month').value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit'}).format(new Date());
       document.getElementById('schedule-scope').value='FIRST';
-      const ui=init({gasUrl:'https://script.google.com/macros/s/AKfycbz12iRGRd1FSnmYLmfYR7ZhxNvt37LM7dXjKIqnVIaJ_Bw0B6N_YZIYIVxabp92E7PG7w/exec',liff:global.liff,audience:document.body.dataset.audience,monthly:true});await ui.read();
+      const ui=init({gasUrl:'https://script.google.com/macros/s/AKfycbz12iRGRd1FSnmYLmfYR7ZhxNvt37LM7dXjKIqnVIaJ_Bw0B6N_YZIYIVxabp92E7PG7w/exec',liff:(global.TlhStaff?.time||global.liff),audience:document.body.dataset.audience,monthly:true});await ui.read();
     }catch(_e){status.textContent='接続を開始できません。LINEから開き直してください。';status.setAttribute('aria-busy','false');}
   });
 })(window);

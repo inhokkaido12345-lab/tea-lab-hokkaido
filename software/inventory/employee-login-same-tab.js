@@ -158,6 +158,7 @@ function transitFor(service,key){
   global.history.replaceState(null,'',entry);
   if(global.location.pathname!==entry||!trusted()||stopped)return 'failed';
   token=proof;reauthenticate=false;
+  if(global.TlhStaff)return global.TlhStaff.enroll('inventory',proof).then(value=>{token=value;return 'ready';});
   return 'ready';
  }
  async function resumeOnce(){
@@ -218,12 +219,14 @@ function transitFor(service,key){
   clearToken:()=>{token=null;reauthenticate=true;},
   isReturning:()=>returning,
   resume:()=>resumed||(resumed=resumeOnce()),
+  async restore(){if(returning||!trusted()||stopped)return false;token=await global.TlhStaff?.restore();return !!token&&!stopped;},
   async login(){
+   if(await global.TlhStaff?.begin("inventory")){token=global.TlhStaff.token();return "ready";}
    if(!trusted()||stopped||!allowedEntry.has(global.location.pathname))throw Error('LOGIN_UNAVAILABLE');
    if(started)throw Error('BUSY');
    const nonce=newNonce();
    started=true;
-   try{await storeIntent({nonce,issuedAt:Date.now(),reauth:reauthenticate,step:'start'});global.location.assign(callbackUrl(nonce));}
+   try{await storeIntent({nonce,issuedAt:Date.now(),reauth:!!global.TlhStaff||reauthenticate,step:'start'});global.location.assign(callbackUrl(nonce));}
    catch{removeIntent();started=false;throw Error('LOGIN_UNAVAILABLE');}
    return 'redirecting';
   }

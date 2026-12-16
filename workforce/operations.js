@@ -118,7 +118,7 @@
   controls();if(!loginRequired&&options.autoLoad!==false)send('READ');else n.status.textContent='LINEログインが必要です。';
   return Object.freeze({busy:()=>!!pending||!!draft||uncertain,load(){if(stopped||pending||draft||uncertain||options.blocked?.())return;clearCatalog();send('READ');},invalidate(){if(pending&&pending.phase!=='COMMIT')finish();if(!uncertain&&pending?.phase!=='COMMIT')clearDraft();clearCatalog();n.review.replaceChildren();for(const k of ['reason','account','name','organization-new','store-new'])n[k].value='';controls();},sync:controls});
  }
- async function bootstrap(){const script=document.currentScript,view=script?.dataset.view;try{if(!['PLATFORM','COMPANY'].includes(view))return;await g.liff.init({liffId:config.liffId});init({view,liff:g.liff,loginRequired:!g.liff.isLoggedIn()});}catch(_e){document.getElementById('ops-status').textContent='LINEログインを準備できません。画面を開き直してください。';}}
+ async function bootstrap(){const script=document.currentScript,view=script?.dataset.view;try{if(!['PLATFORM','COMPANY'].includes(view))return;await (g.TlhStaff?.time||g.liff).init({liffId:config.liffId});init({view,liff:(g.TlhStaff?.time||g.liff),loginRequired:!(g.TlhStaff?.time||g.liff).isLoggedIn()});}catch(_e){document.getElementById('ops-status').textContent='LINEログインを準備できません。画面を開き直してください。';}}
  g.TlhOperations=Object.freeze({init,parseCatalog,verify,labels,config});
  if(document.currentScript?.dataset.bootstrap==='true')bootstrap();
 })(window);

@@ -54,7 +54,7 @@
    clear(nonce);if(global.sessionStorage.getItem(key)!==null)return 'failed';
    global.history.replaceState(null,'',retryUrl);
    if(!trusted()||global.location.pathname!==entry||global.location.search!==hints[latest.hint])return 'failed';
-   token=proof;return 'ready';
+   token=global.TlhStaff&&!preview?await global.TlhStaff.enroll("account",proof):proof;return 'ready';
   }catch{if(nonce)clear(nonce);return 'failed';}
   finally{if(timer!==undefined)global.clearTimeout(timer);}
  }
@@ -63,7 +63,9 @@
   getToken:()=>stopped?null:token,
   clearToken(){token=null;force=true;},
   resume:()=>resumeJob||(resumeJob=resume()),
+  async restore(){if(preview||returning||!trusted()||stopped)return false;token=await global.TlhStaff?.restore();return !!token&&!stopped;},
   async login(){
+   if(!preview&&await global.TlhStaff?.begin("account")){token=global.TlhStaff.token();return "ready";}
    if(!trusted()||stopped||![entry,entry+'index.html'].includes(global.location.pathname))throw Error('ACCOUNT_LOGIN_UNAVAILABLE');
    if(attempted)throw Error('ACCOUNT_LOGIN_BUSY');
    const nonce=Array.from(global.crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');

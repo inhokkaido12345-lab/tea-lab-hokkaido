@@ -101,10 +101,10 @@
     // 履歴復帰のGET再起動は維持。初回の本人読取は、この画面のcontrollerが直接開始する。
     global.TlhAutoRead.init();
     status.setAttribute?.('aria-busy','true');
-    try{await global.liff.init({liffId:config.liffId});const loggedIn=global.liff.isLoggedIn();
+    try{await (global.TlhStaff?.time||global.liff).init({liffId:config.liffId});const loggedIn=(global.TlhStaff?.time||global.liff).isLoggedIn();
       if(departed)return;
       status.textContent=loggedIn?'登録情報を自動取得します。':'LINEログインが必要です。';
-      const viewer=init({liff:global.liff,gasUrl:config.gasUrl,loginRequired:!loggedIn});
+      const viewer=init({liff:(global.TlhStaff?.time||global.liff),gasUrl:config.gasUrl,loginRequired:!loggedIn});
       if(loggedIn)viewer.load(); // 保存しない本人読取だけ。更新ボタンは再取得/エラー後の再試行用。
     }catch(_e){if(!departed){status.textContent='LINEログインを準備できません。';status.setAttribute?.('aria-busy','false');}}
   }

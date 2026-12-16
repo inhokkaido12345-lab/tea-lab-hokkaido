@@ -1,5 +1,7 @@
 利用者向けの勤怠アプリは **https://tealabhokkaido.com/software/worktime/** です。[URL・LINE・PWAの移行と再生成](workforce/URL-MIGRATION.md)。コードの編集元は`workforce/`のままです。
 
+**2026年12月16日の業務アプリ共通ログイン**　同じブラウザでは発行から共用12時間・個人30日間。ログイン中も権限は各操作で確認します。交代時は上部の「ログアウト」で同じブラウザの4画面を終了します。[ログイン保持とログアウトの手順](https://github.com/inhokkaido12345-lab/tea-lab-hokkaido/blob/main/account/README.md)を参照してください。
+
 # TLH Work Timeと公式サイト
 
 公開済み：[同じ日の訂正申請](workforce/LATEST-DAY-REVIEW.md)。最新申請の審査と日単位の明示更新を追加し、旧申請は履歴へ残します。GAS v91→画面PR #103の順に公開し、実画面の内容確認まで成功。実申請の承認はしていません。
