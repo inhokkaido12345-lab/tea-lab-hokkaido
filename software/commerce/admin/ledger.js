@@ -1094,7 +1094,11 @@ function adminPage(){
   ${db.flow&&(db.flow.active||tab==='alerts')?'<p class="notice" role="status">本人限定の通知試験　'+
     (db.flow.active?'実施中':'終了')+(db.flow.number?'　予約 '+esc(db.flow.number):'')+
     '　LINE受付済み '+db.flow.accepted+'件（最大7件）<br>従業員用も試験担当者だけに届きます。グループには送信しません。</p>':''}
-  ${db.canOpen===undefined?'':`<div class="between"><strong class="${db.accepting?'':'warning'}">${db.frozen?'保守中・更新停止':db.accepting?'予約受付中':'予約受付停止中'}</strong>
+  ${db.launch?`<div class="notice"><div class="between"><strong>営業用　受付開始前</strong>
+    ${button('setIntake','受付を開始','primary','',!!db.launch.problem)}</div>
+    <p class="small">${esc(db.launch.problem||'受付対象 '+db.launch.count+'種類　開始するまで商品は公開されません。')}</p>
+    ${db.launch.missing?'<p class="warning">商品情報に未登録の項目があります（'+db.launch.missing+'種類）。商品設定でご確認ください。</p>':''}</div>`:
+    db.canOpen===undefined?'':`<div class="between"><strong class="${db.accepting?'':'warning'}">${db.frozen?'保守中・更新停止':db.accepting?'予約受付中':'予約受付停止中'}</strong>
     ${button('setIntake',db.accepting?'受付を停止':'受付を再開','', '',!db.canOpen)}</div>`}
   ${overdue.length?`<p class="warning">お渡し記録の確認が必要です　${overdue.map(o=>button('openReview','予約 '+o.id,'link',o.id)).join('')}</p>`:''}
   ${reviewBanner(waiting)}
@@ -1186,6 +1190,13 @@ function previewContact(o){
 function ledgerAction(op,id){
   if(op==='printMenu')return openPrint(id);
   if(op==='setIntake'){
+    if(db.launch){
+      if(db.launch.problem)return toast(db.launch.problem);
+      return confirmCommand({op,open:true,version:db.seq,launch:true},'お客様の予約受付を開始しますか？',
+        '<p>受付対象 '+db.launch.count+'種類を公開し、お客様の予約と電話番号の受付、本人と従業員グループへのLINE自動通知を開始します。</p>'+
+        (db.launch.missing?'<p class="warning">商品情報に未登録の項目があります（'+db.launch.missing+'種類）。</p>':'')+
+        '<p>商品・価格・食品表示・受取期間をご確認ください。開始後は「受付を停止」で新規・変更を止められます。</p>','受付と自動通知を開始する');
+    }
     const open=!db.accepting;
     return confirmCommand({op,open,version:db.seq},open?'ご予約の受付を再開':'ご予約の受付を停止',
       '<p>'+(open?'新規のご予約と変更のお申し込みを再開します。':'新規のご予約と変更のお申し込みを停止します。既存分の承認・お渡し、期限内の取り消しと変更の取り下げは引き続き可能です。')+'</p><p>LINEの配信設定は変更されません。</p>',open?'受付を再開する':'受付を停止する');
@@ -1371,7 +1382,7 @@ async function execute(){
     day=db.orders.find(o=>o.id===c.id).live.day;month=day.slice(0,7);
   }
   save();modal.close();render(true);
-  if(c.op==='setIntake'){toast(c.open?'予約受付を再開しました。':'予約受付を停止しました。');return}
+  if(c.op==='setIntake'){toast(c.launch?'予約受付とLINE自動通知を開始しました。':c.open?'予約受付を再開しました。':'予約受付を停止しました。');return}
   const messages={
     contact:'LINEの送信を受け付けました。履歴で状況をご確認ください。',
     setClosure:c.closed?'休業日を設定しました。':'休業日を解除しました。',
