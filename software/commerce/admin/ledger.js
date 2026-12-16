@@ -607,7 +607,7 @@ function openRoll(){
   const s=sheet(db.orders,day);
   let prefs={};
   try{prefs=JSON.parse(sessionStorage.getItem(rollKey))||{}}catch{}
-  const ipad=prefs.mode==='star'||(!prefs.mode&&(/iPad|iPhone/.test(navigator.userAgent)||
+  const useStar=prefs.mode==='star'||(!prefs.mode&&(/Android|iPad|iPhone|iPod/i.test(navigator.userAgent)||
     navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
   const options=s.tickets.map(o=>`<option value="${esc(o.id)}">${o.live.time}　No. ${esc(o.id)}　${count(o.live)}個　${esc(label(o))}</option>`).join('');
   popup('レジプリンター',`
@@ -616,12 +616,12 @@ function openRoll(){
       ${s.total?'<option value="make">製造指示書　'+s.total+'個</option><optgroup label="受渡伝票　'+esc(day)+'">'+options+'</optgroup>':''}
     </select></label>
     <div style="display:grid;grid-template-columns:minmax(0,1fr) 6em;gap:10px">
-      <label>印刷方法<select id="roll-mode"><option value="pc">PC・通常印刷</option><option value="star" ${ipad?'selected':''}>iPad・PassPRNT</option></select></label>
+      <label>印刷方法<select id="roll-mode"><option value="pc">PC・通常印刷</option><option value="star" ${useStar?'selected':''}>スマホ・iPad／PassPRNT</option></select></label>
       <label>用紙幅<select id="roll-width"><option value="80">80 mm</option><option value="58" ${prefs.width===58?'selected':''}>58 mm</option></select></label>
     </div>
     <p class="small" id="roll-hint"></p>`,'print','印刷内容を確認','roll');
   const hint=()=>$('roll-hint').textContent=$('roll-mode').value==='star'?
-    '先にStar PassPRNTの「プリンタ設定」で対象の1台を選んでください。印刷時にアプリが開きます。':
+    '先にStar PassPRNTの「プリンタ設定」で対象の1台を選んでください。AndroidではChrome、iPhone・iPadではSafariからのご利用をおすすめします。':
     '印刷先にレジプリンターを選んでください。PDFやOneNoteを選ぶと紙は出ません。一覧にない場合は先にPCへプリンターを追加してください。用紙幅を合わせ、倍率100％、ヘッダーとフッターはオフにします。';
   $('roll-mode').onchange=hint;hint();
 }
@@ -690,6 +690,13 @@ function passPrintURL(markup,width){
   return 'starpassprnt://v1/print/nopreview?drawer=off&cut=partial&size='+(width===58?384:576)+
     '&back='+encode(back)+'&html='+encode(html);
 }
+// AndroidのChromeではパッケージ名を指定する。印刷情報をストアのURLに添付しない。
+// iPhone・iPadはスター精密のURLスキームをそのまま使用する。
+function passPrintTarget(markup,width){
+  const url=passPrintURL(markup,width);
+  return /Android/i.test(navigator.userAgent)?
+    url.replace(/^starpassprnt:/,'intent:')+'#Intent;scheme=starpassprnt;package=jp.star_m.passprnt;end':url;
+}
 function previewRoll(){
   const kind=$('roll-kind').value,mode=$('roll-mode').value,width=$('roll-width').value==='58'?58:80;
   const star=mode==='star',mm=width===58?48:72,markup=rollMarkup(kind),checked=Date.now(),version=db.seq;
@@ -697,18 +704,39 @@ function previewRoll(){
   popup('印刷内容の確認',`<style>${rollStyles}</style>
     <div id="roll-proof" style="width:${mm}mm;max-width:100%;margin:auto">${markup}</div>
     <p class="small">${width} mm　${star?'Star PassPRNTに切り替わります。':'印刷画面でプリンターをご確認ください。'}</p>
-    <button type="button" class="primary" id="roll-go">${star?'PassPRNTで印刷':'印刷画面を開く'}</button>`);
-  // iPadではアプリの起動を明示的なタップに結び付ける。通信完了時に自動で印刷しない。
-  $('roll-go').onclick=()=>{
+    ${star?'<a id="roll-go" href="#" rel="noreferrer" style="background:var(--ink);color:white;text-align:center;padding:10px;text-decoration:none">PassPRNTで印刷</a><p id="roll-result" role="status" class="small"></p>':
+      '<button type="button" class="primary" id="roll-go">印刷画面を開く</button>'}`);
+  // タップ時に期限と版を確認してからリンクを設定。通信やタイマーを挟むと
+  // Chromeが利用者の操作に伴うアプリ起動と判断できない場合がある。
+  const go=$('roll-go');
+  go.onclick=event=>{
+    if(star&&go.getAttribute('aria-disabled')==='true'){event.preventDefault();return}
     if(!modal.open||!db||db.frozen||db.seq!==version||Date.now()-checked>30000){
+      event.preventDefault();
       modal.close();toast('印刷内容をもう一度ご確認ください。');return;
     }
     const height=$('roll-proof').getBoundingClientRect().height;
     if(star&&height*28/(10*96/72)>7600){
+      event.preventDefault();
       $('error').textContent='伝票が長いため、PCから製造指示書を印刷してください。';return;
     }
+    if(star){
+      go.href=passPrintTarget(markup,width);
+      go.setAttribute('aria-disabled','true');
+      go.textContent='PassPRNTでの結果をご確認ください';
+      const android=/Android/i.test(navigator.userAgent);
+      $('roll-result').textContent='切り替わらない場合は、印刷済みでないことを確かめ、'+
+        (android?'Chrome':'Safari')+'で台帳を開き、アプリのインストールと接続先をご確認ください。自動再送はいたしません。';
+      const storeLink=document.createElement('a');
+      storeLink.textContent='Star PassPRNTの配布ページ';
+      storeLink.href=android?'https://play.google.com/store/apps/details?id=jp.star_m.passprnt':'https://apps.apple.com/jp/app/star-passprnt/id979827520';
+      storeLink.rel='noreferrer';
+      $('roll-result').append(' ',storeLink);
+      // 既定のリンク遷移が始まった後で伝票を含むURLを取り除く。再印刷には再確認が必要。
+      setTimeout(()=>go.removeAttribute('href'),0);
+      return;
+    }
     modal.close();modal.replaceChildren();
-    if(star){location.href=passPrintURL(markup,width);return}
     // ロール紙には固定長がないので、確認した伝票の高さに余白を足す。印刷終了後はA4に戻す。
     const paper=$('paper'),length=Math.ceil(height*25.4/96)+8;
     paper.innerHTML=`<style>${rollStyles}
