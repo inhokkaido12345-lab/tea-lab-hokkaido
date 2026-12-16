@@ -65,6 +65,22 @@ function transitFor(service,key){
  const allowedEntry=new Set([entry,entry+'index.html','/inventory/','/workforce/inventory/']);
  const returning=[callback,callback+'index.html'].includes(global.location.pathname);
  const trusted=()=>global===global.top&&global.location.origin===origin;
+ // PWAとLINEは保存領域が別のことがある。新規起動のリンクには照合番号も証明も載せない。
+ const miniId='2011940133-JXUDzLnG';
+ function offerLineInventory(button,recovery=false){
+  if(!button||!trusted()||!/Android|iPhone|iPod/i.test(navigator.userAgent)||/Line\//i.test(navigator.userAgent))return;
+  if(!recovery&&!global.matchMedia('(display-mode: standalone)').matches&&!navigator.standalone)return;
+  const open=document.createElement('button');
+  open.type='button';open.dataset.recovery='login';open.className=button.className;
+  open.textContent='LINEアプリで在庫管理を開く';
+  open.onclick=()=>global.location.assign('https://miniapp.line.me/'+miniId+'/inventory/auth/return/?launch=line');
+  button.before(open);
+  if(!recovery)button.textContent='ブラウザでTLH Accountにログイン';
+ }
+ if(!returning&&allowedEntry.has(global.location.pathname))document.addEventListener('DOMContentLoaded',()=>{
+  const login=document.getElementById('line-login');
+  if(login&&!login.hidden&&global.TlhInventory?.sameTabVersion===1)offerLineInventory(login);
+ },{once:true});
  let token=null,stopped=false,reauthenticate=false,started=false,resumed=null;
  const removeIntent=(nonce)=>{try{
   if(nonce&&JSON.parse(global.sessionStorage.getItem(key))?.nonce!==nonce)return;
@@ -97,7 +113,8 @@ function transitFor(service,key){
    L05:'LINEでの本人確認が中断されました。',
    L06:'LINEのログイン機能を読み込めませんでした。',
    L07:'LINEからログイン結果を受け取れませんでした。',
-   L08:'LINEでの本人確認を完了できませんでした。'
+   L08:'LINEでの本人確認を完了できませんでした。',
+   L09:'LINEアプリ内でお開きください。'
   };
   try{global.history.replaceState(null,'',entry)}catch{}
   notice.textContent=messages[issue]+'（'+issue+'）';
@@ -122,11 +139,48 @@ function transitFor(service,key){
    catch{help.textContent=origin+entry;help.style.overflowWrap='anywhere';}
   };
   notice.after(retry,help,copy);
+  offerLineInventory(retry,true);
+ }
+ // 証明はこの画面のメモリだけに保持し、所属や権限は既存のACCOUNT要求で確認する。
+ function acceptProof(nonce){
+  issue='L07';
+  const proof=global.liff.getIDToken();
+  if(typeof proof!=='string'||proof.length>8192||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(proof)){
+   if(nonce)removeIntent(nonce);
+   return 'failed';
+  }
+  if(nonce){
+   issue='L01';
+   removeIntent(nonce);
+   if(global.sessionStorage.getItem(key)!==null)return 'failed';
+  }
+  issue='L08';
+  global.history.replaceState(null,'',entry);
+  if(global.location.pathname!==entry||!trusted()||stopped)return 'failed';
+  token=proof;reauthenticate=false;
+  return 'ready';
  }
  async function resumeOnce(){
   if(!trusted()||!returning||stopped)return 'failed';
   let finishTimer;const nonce=requestId();
+  async function initialize(){
+   issue='L06';
+   await Promise.race([global.liff.init({liffId:miniId}),new Promise((_,reject)=>{
+    finishTimer=global.setTimeout(()=>reject(Error('AUTH_INIT_FAILED')),15000);
+   })]);
+  }
   try{
+   // LINE内で直接開始する場合にブラウザの認証応答を受け入れない。
+   if(new URLSearchParams(global.location.search).has('launch')){
+    issue='L03';
+    if(global.location.search!=='?launch=line'||global.location.hash)return 'failed';
+    await initialize();
+    issue='L09';
+    if(stopped||!global.liff.isInClient())return 'failed';
+    issue='L07';
+    if(!global.liff.isLoggedIn())return 'failed';
+    return acceptProof(null);
+   }
    issue='L01';
    await transit.claim(nonce,new URLSearchParams(global.location.search),(issuedAt,step)=>({
     nonce,issuedAt,reauth:step==='reauth',step:step==='oauth'?'oauth':'start'
@@ -137,11 +191,7 @@ function transitFor(service,key){
    if(!intent)return 'failed'; // An unrelated, expired, or direct URL never initializes the SDK.
    const query=new URLSearchParams(global.location.search||'');
    if(query.has('error')){issue='L05';removeIntent(nonce);return 'failed';}
-   issue='L06';
-   if(!global.liff){removeIntent(nonce);return 'failed';}
-   await Promise.race([global.liff.init({liffId:'2011940133-JXUDzLnG'}),new Promise((_,reject)=>{
-    finishTimer=global.setTimeout(()=>reject(Error('AUTH_INIT_FAILED')),15000);
-   })]);
+   await initialize();
    if(stopped)return 'failed';
    issue='L03';
    const current=readIntent(nonce);
@@ -157,17 +207,7 @@ function transitFor(service,key){
     await global.liff.login({redirectUri:callbackUrl(nonce)});
     return 'redirecting';
    }
-   const proof=global.liff.getIDToken();
-   if(typeof proof!=='string'||proof.length>8192||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(proof)){removeIntent(nonce);return 'failed';}
-   // Consume once before enabling regular app calls. Keep the same JS document/memory.
-   issue='L01';
-   removeIntent(nonce);
-   if(global.sessionStorage.getItem(key)!==null)return 'failed';
-   issue='L08';
-   global.history.replaceState(null,'',entry);
-   if(global.location.pathname!==entry||!trusted())return 'failed';
-   token=proof;reauthenticate=false;
-   return 'ready';
+   return acceptProof(nonce);
   }catch{if(nonce)removeIntent(nonce);return 'failed';}
   finally{if(finishTimer!==undefined)global.clearTimeout(finishTimer);}
  }
