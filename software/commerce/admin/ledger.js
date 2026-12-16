@@ -296,6 +296,7 @@ const commerceConnection=(()=>{
     }
   }
   async function start(){
+    let stage='login';
     try{
       // 店舗は従来のログイン経路を使う。お客様は案内を読める状態で待ち、操作後にSDKを取得する。
       if(!staffPage)await prepareGuestLine();
@@ -306,14 +307,21 @@ const commerceConnection=(()=>{
         if(!liff.isLoggedIn()){liff.login({redirectUri:location.origin+location.pathname});return}
       }
       if(!staffPage)$('starting').textContent='お菓子とご予約を確認しております。';
+      stage='read';
       await call();
+      stage='render';
       page=staffPage?'admin':'shop';
       day=staffPage?now.slice(0,10):earliestPickup(now);
       month=day.slice(0,7);
       if(!staffPage)fresh();
       render();
     }catch(e){
-      if(!stopped)halt(staffPage?'台帳を開けませんでした。再読み込みしてログインをお試しください。':'接続を確認できませんでした。LINEから改めてお開きください。');
+      if(stopped)return;
+      if(staffPage&&gas&&stage==='login'){loginIssue(halt,'L08','LINEでの本人確認を完了できませんでした。');return}
+      const notice={login:'LINEでの本人確認を完了できませんでした。（L08）',
+        read:'予約台帳からの応答を確認できませんでした。通信環境をご確認ください。（R01）',
+        render:'予約台帳を受信しましたが、画面を表示できませんでした。（R02）'};
+      halt(staffPage?notice[stage]:'接続を確認できませんでした。LINEから改めてお開きください。');
     }
   }
   // 戻る操作で以前の台帳が復元されないようにする。
@@ -328,6 +336,39 @@ const commerceConnection=(()=>{
 const previewPath=document.getElementById('preview-status')?'preview/':'';
 const entry='/software/commerce/admin/'+previewPath,callback='/software/worktime/commerce/'+previewPath;
 const intentKey=previewPath?'tlh-commerce.preview.login':'tlh-commerce.login';
+// 端末のアプリ切替で保存領域が変わることがある。失敗した応答を流用せず、
+// 本人が押したときだけ、今のタブから新しい照合番号でやり直す。
+function beginStaffLogin(halt){
+  try{
+    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+    saveIntent({id,at:Date.now()});
+    location.replace(callback+'?request='+id);
+  }catch{loginIssue(halt,'L01','この画面でログインの一時記録を保存できませんでした。')}
+}
+function saveIntent(intent){
+  const value=JSON.stringify(intent);
+  sessionStorage.setItem(intentKey,value);
+  if(sessionStorage.getItem(intentKey)!==value)throw Error();
+}
+function loginIssue(halt,code,message){
+  // LINEの応答URL、認証情報、例外の原文は表示・コピー・外部送信しない。
+  try{history.replaceState(null,'',entry)}catch{}
+  halt(message+'（'+code+'）');
+  const retry=mainView.querySelector('button');
+  retry.textContent='この画面でログインをやり直す';
+  retry.onclick=()=>{retry.disabled=true;beginStaffLogin(halt)};
+  const help=document.createElement('p'),copy=document.createElement('button');
+  help.className='small';
+  help.textContent='アプリ内で開いている場合は、入口のURLをChromeまたはSafariに貼り付けてください。';
+  copy.type='button';copy.textContent='予約台帳の入口URLをコピー';
+  copy.onclick=async()=>{
+    const url=location.origin+entry;
+    try{await navigator.clipboard.writeText(url);copy.textContent='コピーしました'}
+    catch{help.textContent=url;help.style.overflowWrap='anywhere'}
+  };
+  retry.after(help,copy);
+  return false;
+}
 // 在庫と同じ従業員用LIFFの配下で本人確認し、このタブ内で台帳を起動する。
 // sessionStorageはタブごと。行き帰りを照合する乱数と時刻だけを残し、証明や注文は書かない。
 async function staffLogin(gas,initializeLine,halt){
@@ -338,31 +379,35 @@ async function staffLogin(gas,initializeLine,halt){
     if(rehearsal)addConnectionCheck(gas);
     button.onclick=()=>{
       button.disabled=true;
-      try{
-        const id=crypto.randomUUID();
-        sessionStorage.setItem(intentKey,JSON.stringify({id,at:Date.now()}));
-        location.replace(callback+'?request='+id);
-      }catch{halt('このタブでログインを開始できませんでした。ブラウザの保存設定をご確認ください。')}
+      beginStaffLogin(halt);
     };
     return false;
   }
-  if(location.pathname!==callback)throw Error();
-  const intent=JSON.parse(sessionStorage.getItem(intentKey));
+  const fail=(code,message)=>loginIssue(halt,code,message);
+  if(location.pathname!==callback)return fail('L02','予約台帳の入口からログインをお願いいたします。');
+  let intent;
+  try{intent=JSON.parse(sessionStorage.getItem(intentKey))}
+  catch{return fail('L01','ログインの一時記録を読み取れませんでした。')}
   const params=new URLSearchParams(location.search);
-  if(!intent?.id||params.getAll('request').length!==1||intent.id!==params.get('request')||
-    !Number.isSafeInteger(intent.at)||intent.at>Date.now()||Date.now()-intent.at>=600000||params.has('error'))throw Error();
-  await initializeLine();
+  if(!intent?.id)return fail('L02','ログインを開始したタブの記録が見つかりません。');
+  if(params.getAll('request').length!==1||intent.id!==params.get('request'))return fail('L03','ログインの開始時とお戻りの際の情報が一致しません。');
+  const expired=()=>!Number.isSafeInteger(intent.at)||intent.at>Date.now()||Date.now()-intent.at>=600000;
+  if(expired())return fail('L04','ログインの有効時間（10分）を過ぎました。');
+  if(params.has('error'))return fail('L05','LINEでの本人確認が中断されました。');
+  try{await initializeLine()}catch{return fail('L06','LINEのログイン機能を読み込めませんでした。')}
+  if(expired()||sessionStorage.getItem(intentKey)!==JSON.stringify(intent))return fail('L03','本人確認中にログインの記録が変わりました。');
   // 店舗PCで直前の利用者の証明をそのまま採用しない。LINE内の自動認証は維持する。
   const cached=liff.isLoggedIn(),external=!liff.isInClient();
   if(!cached||(!intent.sent&&external)){
     // 認証を拒否・中断したときに再転送を繰り返さない。
-    if(intent.sent||!external)throw Error();
-    sessionStorage.setItem(intentKey,JSON.stringify({...intent,sent:true}));
+    if(intent.sent||!external)return fail('L07','LINEからログイン結果を受け取れませんでした。');
+    saveIntent({...intent,sent:true});
     if(cached)liff.logout();
-    liff.login({redirectUri:location.origin+callback+'?request='+encodeURIComponent(intent.id)});
+    await liff.login({redirectUri:location.origin+callback+'?request='+encodeURIComponent(intent.id)});
     return false;
   }
   sessionStorage.removeItem(intentKey);
+  if(sessionStorage.getItem(intentKey)!==null)return fail('L01','一時記録を消去できませんでした。');
   history.replaceState(null,'',entry);
   mainView.querySelector('p').textContent='TLH Accountの所属と予約管理権限を確認しております。';
   return true;
@@ -497,7 +542,7 @@ function openRoll(){
     <p class="small" id="roll-hint"></p>`,'print','印刷内容を確認','roll');
   const hint=()=>$('roll-hint').textContent=$('roll-mode').value==='star'?
     '先にStar PassPRNTの「プリンタ設定」で対象の1台を選んでください。印刷時にアプリが開きます。':
-    '印刷画面でレジプリンターと同じ用紙幅を選び、倍率は100％、ヘッダーとフッターはオフにしてください。';
+    '印刷先にレジプリンターを選んでください。PDFやOneNoteを選ぶと紙は出ません。一覧にない場合は先にPCへプリンターを追加してください。用紙幅を合わせ、倍率100％、ヘッダーとフッターはオフにします。';
   $('roll-mode').onchange=hint;hint();
 }
 

@@ -30,6 +30,7 @@
       if(stopped)return;
       if(outcome!=='ready'||global.location.pathname!=='/software/inventory/'||!flow.getToken()){
         if(notice)notice.textContent=outcome==='redirecting'?'LINEの画面で本人確認を完了してください。':'LINE本人確認を完了できませんでした。在庫画面からもう一度お試しください。';
+        if(outcome==='failed')flow.recovery?.(notice);
         return;
       }
       configured=true;login.hidden=true;

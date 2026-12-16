@@ -47,6 +47,18 @@ export async function checkInventoryLineRouting({browser,root,mime}){
     assert.deepEqual(await page.evaluate(()=>window.fixturePopup),[]);assert.ok(seen.filter(p=>p===callback).length>=(item.name==='LINE in-app'?1:2));
     assert.equal(context.pages().length,1);
    }
+   if(item.name==='mobile browser'){
+    // 模擬認証から別のタブに戻った場合、元の情報を使い回さない。
+    await page.goto(origin+callback+'?request='+'0'.repeat(32)+'&code=synthetic-local-only');
+    await page.getByText(/L02/).waitFor({timeout:5000});
+    assert.equal(posts.length,1);assert.equal(page.url(),origin+entry);
+    await page.getByText('この画面でログインをやり直す').click({timeout:5000});
+    await page.waitForFunction(()=>location.pathname==='/software/inventory/'&&window.TlhInventoryLogin?.getToken()==='synthetic.header.proof');
+    await page.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('在庫を読み込んで'));
+    const deadline=Date.now()+6000;while(posts.length<2&&Date.now()<deadline)await new Promise(r=>setTimeout(r,25));
+    assert.equal(posts.length,2);assert.equal(posts[1].fields.get('command'),'ACCOUNT');
+    assert.equal(context.pages().length,1);assert.deepEqual(await page.evaluate(()=>window.fixturePopup),[]);
+   }
    assert.deepEqual(errors,[],item.name);
   }finally{await context.close();}
  }
