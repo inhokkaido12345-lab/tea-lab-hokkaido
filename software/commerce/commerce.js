@@ -296,6 +296,7 @@ const commerceConnection=(()=>{
     }
   }
   async function start(){
+    let stage='login';
     try{
       // 店舗は従来のログイン経路を使う。お客様は案内を読める状態で待ち、操作後にSDKを取得する。
       if(!staffPage)await prepareGuestLine();
@@ -306,14 +307,21 @@ const commerceConnection=(()=>{
         if(!liff.isLoggedIn()){liff.login({redirectUri:location.origin+location.pathname});return}
       }
       if(!staffPage)$('starting').textContent='お菓子とご予約を確認しております。';
+      stage='read';
       await call();
+      stage='render';
       page=staffPage?'admin':'shop';
       day=staffPage?now.slice(0,10):earliestPickup(now);
       month=day.slice(0,7);
       if(!staffPage)fresh();
       render();
     }catch(e){
-      if(!stopped)halt(staffPage?'台帳を開けませんでした。再読み込みしてログインをお試しください。':'接続を確認できませんでした。LINEから改めてお開きください。');
+      if(stopped)return;
+      if(staffPage&&gas&&stage==='login'){loginIssue(halt,'L08','LINEでの本人確認を完了できませんでした。');return}
+      const notice={login:'LINEでの本人確認を完了できませんでした。（L08）',
+        read:'予約台帳からの応答を確認できませんでした。通信環境をご確認ください。（R01）',
+        render:'予約台帳を受信しましたが、画面を表示できませんでした。（R02）'};
+      halt(staffPage?notice[stage]:'接続を確認できませんでした。LINEから改めてお開きください。');
     }
   }
   // 戻る操作で以前の台帳が復元されないようにする。
@@ -439,6 +447,9 @@ function choices(available){
     <div class="step ${draft.qty[p.sku]?'filled':''}">${button('minus','−','',p.sku,!draft.qty[p.sku])}<input type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(title)} ${esc(p.flavor)}の数量" data-sku="${p.sku}" value="${draft.qty[p.sku]||0}">${button('plus','＋','',p.sku)}</div></div>`).join('')}</div>`).join('')||'<p class="category">あいにく、ご指定の日にご用意できるお菓子はございません。</p>';
 }
 function shopPage(){
+  // 開店前のリンクから商品下書きや入力欄が見えないようにする。サーバーでも申請を拒否する。
+  if(db.preparing)return guestHeading('焼き菓子のご予約')+
+    '<p class="notice" role="status">ただいま予約受付の準備をしております。受付開始まで、今しばらくお待ちください。</p>';
   const v={lines:selection()};
   const menu=menuForDay();
   return `${guestHeading(editing?'ご予約の変更':'焼き菓子のご予約')}
@@ -464,6 +475,10 @@ function shopPage(){
 // 通信の完了時にフォーム全体を描き直すと、かな漢字変換や日付選択が中断する。
 // 日付の範囲・価格・友だち状態に変化がある時だけ、該当する部分を差し替える。
 function refreshCart(previous){
+  if(db.preparing||previous.preparing){
+    if(db.preparing!==previous.preparing){fresh();render()}
+    return;
+  }
   const menuChanged=JSON.stringify(previous.menu)!==JSON.stringify(db.menu);
   const datesChanged=JSON.stringify(previous.closures)!==JSON.stringify(db.closures)||
     earliestPickup(previous.now)!==earliestPickup(now)||previous.now.slice(0,10)!==now.slice(0,10);
@@ -600,6 +615,8 @@ function fresh(v=null,order=null){
 }
 if(!remote)pilot.load();
 function button(action,text,cls='',id='',disabled=false){
+  // 保守中も日付やタブは選べる。サーバーでも書き込みを拒否する。
+  if(db?.frozen&&!['refresh','tab','month','pickDay','openReview','close'].includes(action))disabled=true;
   return `<button type="button" class="${cls}" data-do="${action}" data-id="${esc(id)}" ${disabled?'disabled':''}>${text}</button>`;
 }
 function popup(title,body,action='',text='決定',id=''){
@@ -684,7 +701,7 @@ async function execute(){
     day=db.orders.find(o=>o.id===c.id).live.day;month=day.slice(0,7);
   }
   save();modal.close();render(true);
-  if(c.op==='setIntake'){toast(c.open?'予約受付を再開しました。':'予約受付を停止しました。');return}
+  if(c.op==='setIntake'){toast(c.launch?'予約受付とLINE自動通知を開始しました。':c.open?'予約受付を再開しました。':'予約受付を停止しました。');return}
   const messages={
     contact:'LINEの送信を受け付けました。履歴で状況をご確認ください。',
     setClosure:c.closed?'休業日を設定しました。':'休業日を解除しました。',
@@ -710,7 +727,7 @@ async function act(el){
     if(op==='print'&&remote.staffPage){
       const previous=db.seq;
       await remote.call();
-      if(db.seq!==previous){render();toast('台帳が更新されました。内容をご確認のうえ、再度印刷してください。');return}
+      if(db.seq!==previous||db.frozen){modal.close();render();toast('台帳が更新されました。内容をご確認のうえ、再度印刷してください。');return}
     }
   }
   if(op==='page'){page=id;render(true);void remote?.sync();return}
