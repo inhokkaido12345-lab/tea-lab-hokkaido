@@ -1,13 +1,62 @@
 /** Actual read-only scheduler, DOM lifecycle simulated; no real employee/network. */
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import vm from 'node:vm';
-function harness(){
+function harness(home=false){
  const nodes=new Map(),watchers=new Set(),events={},sent=[],reloads=[];
  class Observer{constructor(fn){this.fn=fn;}observe(node){this.node=node;watchers.add(this);}disconnect(){watchers.delete(this);}}
  const n=id=>{if(!nodes.has(id))nodes.set(id,{id,disabled:false,attrs:{},textContent:'',getAttribute(k){return this.attrs[k]??null;},setAttribute(k,v){this.attrs[k]=v;for(const o of [...watchers])if(o.node===this)o.fn();},click(){sent.push(id);n(id.replace(/-(check|load|refresh)$/,'-status')).setAttribute('aria-busy','true');}});return nodes.get(id);};
  const window={location:{reload(){reloads.push('GET');}},addEventListener(k,fn){events[k]=fn;}};vm.runInNewContext(fs.readFileSync(new URL('../workforce/auto-read.js',import.meta.url),'utf8'),{window,document:{getElementById:n},MutationObserver:Observer});
- return{api:window.TlhAutoRead.init(),n,sent,events,watchers,reloads,finish:id=>n(id+'-status').setAttribute('aria-busy','false')};
+ const startAccess=()=>n('admin-access-status').setAttribute('aria-busy','true');
+ return{api:window.TlhAutoRead.init(home?{startAccess}:{}),n,sent,events,watchers,reloads,finish:id=>n(id+'-status').setAttribute('aria-busy','false')};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+// 実際の自動取得を使い、返信順だけを制御する。GASの処理時間は模擬しない。
+const boot=h=>h.api.together(['access','punch','today']);
+function completeHome(h){for(const id of ['admin-access','punch','journal'])h.finish(id);}
+for(const order of ['shift-first','home-first'])test('first employee month overlaps startup once and joins before overview: '+order,async()=>{
+ const h=harness(true);boot(h);
+ if(order==='home-first')await tick();
+ h.api.once('schedule');h.api.once('schedule');await tick();
+ assert.deepEqual(h.sent,['punch-check','journal-check','schedule-refresh']);
+ h.api.once('overview',()=>true,true);
+ if(order==='shift-first')h.finish('schedule');else completeHome(h);
+ await tick();assert.equal(h.sent.length,3);
+ if(order==='shift-first')completeHome(h);else h.finish('schedule');
+ await tick();assert.equal(h.sent.at(-1),'admin-overview-check');
+ h.finish('admin-overview');await tick();assert.equal(h.watchers.size,0);
+});
+test('first shift during background overview does not wait, but manual update and records stay queued',async()=>{
+ const h=harness(true);boot(h);await tick();completeHome(h);
+ h.api.once('overview',()=>true,true);await tick();
+ h.api.once('schedule');await tick();
+ assert.deepEqual(h.sent.slice(2),['admin-overview-check','schedule-refresh']);
+ h.finish('schedule');h.api.again('schedule');h.api.together(['daily','monthly']);await tick();
+ assert.equal(h.sent.length,4);
+ h.finish('admin-overview');await tick();assert.equal(h.sent.length,5);
+ h.finish('schedule');await tick();
+ assert.deepEqual(h.sent.slice(4),['schedule-refresh','daily-summary-check','monthly-work-check']);
+ h.finish('daily-summary');h.finish('monthly-work');await tick();assert.equal(h.watchers.size,0);
+});
+test('manual month change, save refresh, hidden or disabled pane and manager never use early shift read',async()=>{
+ for(const kind of ['manual','refresh','hidden','disabled','manager']){
+  const h=harness(true);let visible=true;
+  h.api.together(['access','punch','today'],()=>true,kind==='refresh');
+  if(kind==='disabled')h.n('schedule-refresh').disabled=true;
+  if(kind==='manual')h.api.again('schedule');
+  else h.api.once(kind==='manager'?'scheduleManagement':'schedule',()=>visible);
+  if(kind==='hidden')visible=false;
+  await tick();assert.deepEqual(h.sent,['punch-check','journal-check']);
+  completeHome(h);await tick();
+  assert.equal(h.sent.length,['hidden','disabled'].includes(kind)?2:3);
+  h.events.pagehide();assert.equal(h.watchers.size,0);
+ }
+});
+test('page departure while joining an early shift drops remaining automatic reads',async()=>{
+ const h=harness(true);boot(h);h.api.once('schedule');await tick();
+ h.api.once('overview',()=>true,true);completeHome(h);await tick();
+ h.events.pagehide();h.finish('schedule');await tick();
+ assert.equal(h.watchers.size,0);assert.deepEqual(h.sent,['punch-check','journal-check','schedule-refresh']);
+});
 
 test('fixed home read group starts together, waits before other reads and refuses a mixed write group',async()=>{
  const h=harness();h.api.together(['punch','today']);h.api.once('monthly');await tick();assert.deepEqual(h.sent,['punch-check','journal-check']);
