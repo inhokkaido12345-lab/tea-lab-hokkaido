@@ -324,8 +324,10 @@ const commerceConnection=(()=>{
 
 // Google版の管理画面だけで使用する。入口と復帰先は同じスクリプトを読む。
 // 認証の失敗表示とSDK初期化は共通の接続処理から受け取る。
-const entry='/software/commerce/admin/',callback='/software/worktime/commerce/';
-const intentKey='tlh-commerce.login';
+// 準備中の営業台帳は別の入口と復帰先を持つ。試験用のログインを途中で引き継がない。
+const previewPath=document.getElementById('preview-status')?'preview/':'';
+const entry='/software/commerce/admin/'+previewPath,callback='/software/worktime/commerce/'+previewPath;
+const intentKey=previewPath?'tlh-commerce.preview.login':'tlh-commerce.login';
 // 在庫と同じ従業員用LIFFの配下で本人確認し、このタブ内で台帳を起動する。
 // sessionStorageはタブごと。行き帰りを照合する乱数と時刻だけを残し、証明や注文は書かない。
 async function staffLogin(gas,initializeLine,halt){
@@ -473,6 +475,127 @@ function reminders(orders){
   }))).sort((a,b)=>a.day.localeCompare(b.day));
 }
 
+// 店舗だけで使う感熱紙の印刷。A4の一覧と同じ確定明細から、1操作につき1枚を作る。
+// タブ内で記憶するのは印刷方式と紙幅だけ。予約番号・本文・認証情報は保存しない。
+const rollKey='tlh-commerce.roll.v1';
+function openRoll(){
+  const s=sheet(db.orders,day);
+  let prefs={};
+  try{prefs=JSON.parse(sessionStorage.getItem(rollKey))||{}}catch{}
+  const ipad=prefs.mode==='star'||(!prefs.mode&&(/iPad|iPhone/.test(navigator.userAgent)||
+    navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
+  const options=s.tickets.map(o=>`<option value="${esc(o.id)}">${o.live.time}　No. ${esc(o.id)}　${count(o.live)}個　${esc(label(o))}</option>`).join('');
+  popup('レジプリンター',`
+    <label>印刷する伝票<select id="roll-kind">
+      <option value="sample">試し刷り（架空の予約）</option>
+      ${s.total?'<option value="make">製造指示書　'+s.total+'個</option><optgroup label="受渡伝票　'+esc(day)+'">'+options+'</optgroup>':''}
+    </select></label>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 6em;gap:10px">
+      <label>印刷方法<select id="roll-mode"><option value="pc">PC・通常印刷</option><option value="star" ${ipad?'selected':''}>iPad・PassPRNT</option></select></label>
+      <label>用紙幅<select id="roll-width"><option value="80">80 mm</option><option value="58" ${prefs.width===58?'selected':''}>58 mm</option></select></label>
+    </div>
+    <p class="small" id="roll-hint"></p>`,'print','印刷内容を確認','roll');
+  const hint=()=>$('roll-hint').textContent=$('roll-mode').value==='star'?
+    '先にStar PassPRNTの「プリンタ設定」で対象の1台を選んでください。印刷時にアプリが開きます。':
+    '印刷画面でレジプリンターと同じ用紙幅を選び、倍率は100％、ヘッダーとフッターはオフにしてください。';
+  $('roll-mode').onchange=hint;hint();
+}
+
+// 横長の表は「商品 → 味 → 時刻と予約番号の内訳」に組み直す。
+// 氏名・電話・自由記入欄は他のアプリへ渡さない。受け渡し時は台帳で確認する。
+function rollMarkup(kind){
+  const sample=kind==='sample',make=kind==='make',s=sheet(db.orders,day);
+  const row=(a,b)=>`<div class="r-pair"><span>${esc(a)}</span><b>${esc(b)}</b></div>`;
+  const test=sample||rehearsal||!remote;
+  const head=`<div class="r-brand">The TEA</div><div class="r-center">COCONO SUSUKINO</div>
+    ${test?'<div class="r-test">試験用　製造・お渡し不要</div>':''}
+    <div class="r-title">${sample?'試し刷り':make?'製造指示書':'受渡伝票'}</div>
+    ${row('受取日',day)}`;
+  let content;
+  if(make){
+    if(!s.total)throw Error('確定したご予約がございません。');
+    content=row('仕込み開始',shift(day,-2))+
+      (s.pending.length+s.moving.length?'<div class="r-test">暫定　未回答あり</div>':'')+
+      [...productionGrid(s,db.menu)].map(([item,rows])=>`<div class="r-rule"><b>${esc(item)}</b></div>`+
+        rows.map(r=>row(r.flavor,r.total+'個')+s.tickets.filter(o=>r.units.has(o.id)).map(o=>
+          '<div class="r-sub">'+row(o.live.time+'　No. '+o.id,r.units.get(o.id)+'個')+'</div>').join('')).join('')).join('')+
+      '<div class="r-rule">'+row(s.tickets.length+'件　合計',s.total+'個')+'</div>';
+  }else{
+    const o=sample?{id:'016',live:{time:'20:00',day,lines:[
+      {item:'エッグタルト',flavor:'プレーン',qty:2,price:400},{item:'スコーン',flavor:'紅茶',qty:1,price:350}
+    ]}}:s.tickets.find(v=>v.id===kind);
+    if(!o)throw Error('予約台帳を更新してください。');
+    const v=o.live;
+    content=`<div class="r-number">No. ${esc(o.id)}</div>`+
+      row('お受け取り',v.time)+row('お取り置き',pickupLimit(v).slice(11)+'まで')+
+      (o.closed||o.request?'<div class="r-test">'+esc(label(o))+'</div>':'')+
+      '<div class="r-rule">'+v.lines.map(l=>row(l.item+'　'+l.flavor,l.qty+'個')).join('')+'</div>'+
+      '<div class="r-rule">'+row('合計 '+count(v)+'個',yen(amount(v)))+'</div>'+
+      (v.note?'<b>ご要望あり　台帳を確認</b>':'')+
+      (o.closed?'':'<div class="r-center">□ 照合　□ 会計　□ お渡し</div>')+
+      '<div class="r-center r-sub">領収書ではありません</div>';
+  }
+  const footer=sample?'<div class="r-pair"><span>左端</span><span>印字確認</span><span>右端</span></div>':'台帳第'+esc(db.seq)+'版<br>';
+  return `<div class="roll-slip">${head}${content}<div class="r-rule r-center r-sub">${footer}${esc(now.replace('T',' '))}</div></div>`;
+}
+
+// em を使い、ブラウザの実寸とPassPRNTのドット数で同じ比率を保つ。
+const rollStyles=`
+.roll-slip{box-sizing:border-box;background:white;color:#000;font:500 10pt/1.42 "Tea Noto Sans JP","Hiragino Sans",sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;padding:.55em .25em}
+.roll-slip b{font-weight:700}
+.r-center,.r-brand,.r-title,.r-number,.r-test{text-align:center}
+.r-brand{font:bold 1.4em/1.2 "Tea Noto Serif JP","Hiragino Mincho ProN",serif}
+.r-brand+.r-center{font-size:.74em;letter-spacing:.1em}
+.r-title{font-size:1.22em;font-weight:bold;border-block:2px solid black;margin:.42em 0;padding:.2em 0}
+.r-number{font-weight:bold;font-size:2.15em;line-height:1.2;margin:.15em 0}
+.r-rule{border-top:1px dashed black;margin-top:.45em;padding-top:.45em}
+.r-pair{display:flex;justify-content:space-between;gap:.5em;break-inside:avoid}
+.r-pair>*{min-width:0}
+.r-pair b{text-align:right;flex-shrink:0;max-width:65%}
+.r-sub{font-size:.88em}
+.r-sub .r-pair{padding-left:.65em}
+.r-test{border:2px solid black;font-weight:bold;margin:.45em 0;padding:.25em}
+`;
+function passPrintURL(markup,width){
+  // 戻り先は管理入口の固定URL。ログイン時のクエリや現在のURLを渡さない。
+  const back='https://tealabhokkaido.com/software/commerce/admin/';
+  const html='<!doctype html><html lang="ja"><head><meta charset="utf-8"><style>body{margin:0}'+
+    rollStyles+'.roll-slip{font-size:28px}</style></head><body>'+markup+'</body></html>';
+  const encode=s=>encodeURIComponent(s).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
+  return 'starpassprnt://v1/print/nopreview?drawer=off&cut=partial&size='+(width===58?384:576)+
+    '&back='+encode(back)+'&html='+encode(html);
+}
+function previewRoll(){
+  const kind=$('roll-kind').value,mode=$('roll-mode').value,width=$('roll-width').value==='58'?58:80;
+  const star=mode==='star',mm=width===58?48:72,markup=rollMarkup(kind),checked=Date.now(),version=db.seq;
+  try{sessionStorage.setItem(rollKey,JSON.stringify({mode,width}))}catch{}
+  popup('印刷内容の確認',`<style>${rollStyles}</style>
+    <div id="roll-proof" style="width:${mm}mm;max-width:100%;margin:auto">${markup}</div>
+    <p class="small">${width} mm　${star?'Star PassPRNTに切り替わります。':'印刷画面でプリンターをご確認ください。'}</p>
+    <button type="button" class="primary" id="roll-go">${star?'PassPRNTで印刷':'印刷画面を開く'}</button>`);
+  // iPadではアプリの起動を明示的なタップに結び付ける。通信完了時に自動で印刷しない。
+  $('roll-go').onclick=()=>{
+    if(!modal.open||!db||db.frozen||db.seq!==version||Date.now()-checked>30000){
+      modal.close();toast('印刷内容をもう一度ご確認ください。');return;
+    }
+    const height=$('roll-proof').getBoundingClientRect().height;
+    if(star&&height*28/(10*96/72)>7600){
+      $('error').textContent='伝票が長いため、PCから製造指示書を印刷してください。';return;
+    }
+    modal.close();modal.replaceChildren();
+    if(star){location.href=passPrintURL(markup,width);return}
+    // ロール紙には固定長がないので、確認した伝票の高さに余白を足す。印刷終了後はA4に戻す。
+    const paper=$('paper'),length=Math.ceil(height*25.4/96)+8;
+    paper.innerHTML=`<style>${rollStyles}
+      @page{size:${width}mm ${length}mm;margin:0}
+      @media print{#test-status,body:has(#test-status) #paper::before{display:none}
+        #paper .roll-slip{width:${mm}mm;margin:2mm auto}}
+      </style>${markup}`;
+    window.addEventListener('afterprint',()=>paper.replaceChildren(),{once:true});
+    window.print();
+  };
+}
+
 // 店舗と単体デモ用。1回の取得で届いた orders は読み取り専用として扱う。
 // 保存・再取得で配列が置き換われば集計も更新する。古い台帳は保持しない。
 const countsByOrders=new WeakMap();
@@ -550,6 +673,7 @@ function reports(s){
   ${s.total?`<div class="matrixScroll" tabindex="0" role="region" aria-label="仕込みと受け渡しの数量表">${totals(s)}</div>`:'<p>この日の確定分はございません。</p>'}
   ${s.pending.length+s.moving.length?'<p class="warning">未回答のご予約が'+(s.pending.length+s.moving.length)+'件ございます。確定分のみを集計した暫定版です。</p>':''}
   <div class="actions">${button('print','製造指示書を印刷','primary','make',!s.total)}${button('print','受渡伝票を印刷','','ticket',!s.total)}</div>
+  ${button('roll','レジプリンターで印刷')}
   </aside>`;
 }
 function calendar(){
@@ -590,7 +714,7 @@ function catalogPage(){
   return `<section class="catalog stack">
     <div class="between"><h2>商品設定</h2>${button('addItem','＋ 商品を追加','primary')}</div>
     <small>${dateText(today)}時点の販売状況です。予約画面には、お受け取り日にご用意できる商品が表示されます。</small>
-    ${groups(current)||(!ended.length?'<p>登録済みの商品はございません。「商品を追加」からご登録ください。</p>':'')}
+    ${groups(current)||(!ended.length?`<p>登録済みの商品はございません。${db.frozen?'閲覧専用のため、商品は登録できません。':'「商品を追加」からご登録ください。'}</p>`:'')}
     ${ended.length?`<details id="ended"><summary>販売終了（${ended.length}件）</summary>${groups(ended)}</details>`:''}
     ${removed.length?`<details id="removed"><summary>削除済み（${removed.length}件）</summary>${removed.map(p=>`<div class="variant"><span>${esc(p.item)}　${esc(p.flavor)}　${yen(p.price)}</span>${button('restore','復元','',p.sku)}</div>`).join('')}</details>`:''}
   </section>`;
@@ -720,6 +844,7 @@ function deliveryList(){
   return '<h2>LINE通知の確認</h2>'+table(['番号','宛先','内容','状況'],db.delivery.map(j=>[j.number,j.audience==='store'?'店舗':'お客様',kind[j.kind],states[j.state]]));
 }
 function printDay(kind){
+  if(kind==='roll')return previewRoll();
   const s=sheet(db.orders,day),make=kind==='make';
   $('paper').innerHTML=`<h1>The TEA　${make?'製造指示書':'受渡伝票'}</h1>
   <p>ココノススキノ店　${remote?'':'試作　'}${s.pending.length+s.moving.length?'暫定・未回答あり':''}　台帳第${db.seq}版　${remote?'出力日時':'試験時計'} ${now.replace('T',' ')}</p>
@@ -789,6 +914,7 @@ function previewContact(o){
   $('prompt').dataset.template=template;
 }
 function ledgerAction(op,id){
+  if(op==='roll')return openRoll();
   if(op==='setIntake'){
     const open=!db.accepting;
     return confirmCommand({op,open,version:db.seq},open?'ご予約の受付を再開':'ご予約の受付を停止',
@@ -889,6 +1015,8 @@ function fresh(v=null,order=null){
 }
 if(!remote)pilot.load();
 function button(action,text,cls='',id='',disabled=false){
+  // 保守中も日付やタブは選べる。サーバーでも書き込みを拒否する。
+  if(db?.frozen&&!['refresh','tab','month','pickDay','openReview','close'].includes(action))disabled=true;
   return `<button type="button" class="${cls}" data-do="${action}" data-id="${esc(id)}" ${disabled?'disabled':''}>${text}</button>`;
 }
 function popup(title,body,action='',text='決定',id=''){
@@ -999,7 +1127,7 @@ async function act(el){
     if(op==='print'&&remote.staffPage){
       const previous=db.seq;
       await remote.call();
-      if(db.seq!==previous){render();toast('台帳が更新されました。内容をご確認のうえ、再度印刷してください。');return}
+      if(db.seq!==previous||db.frozen){modal.close();render();toast('台帳が更新されました。内容をご確認のうえ、再度印刷してください。');return}
     }
   }
   if(op==='page'){page=id;render(true);void remote?.sync();return}
