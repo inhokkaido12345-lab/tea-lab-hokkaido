@@ -42,7 +42,7 @@ try{for(const width of[390,1280])for(const manager of[false,true]){
   ctx.on('page',p=>{p.on('pageerror',e=>errors.push(e.message));p.on('dialog',dialog=>{assert.match(dialog.message(),/このLINEにTLHアカウントを作成/);void dialog.accept();});});
   await ctx.route('**/*',async route=>{const q=route.request(),u=new URL(q.url());
    if(u.origin===origin){
-    if(u.pathname==='/software/inventory/employee-login.js')return route.fulfill({contentType:'text/javascript',body:"window.TlhInventoryLogin={clearToken(){},login:async()=>{},getToken:()=>location.pathname==='/account/'?'synthetic.fixture.proof':null};"});
+    if(u.pathname==='/account/line-login.js')return route.fulfill({contentType:'text/javascript',body:"window.TlhAccountLogin={clearToken(){},login:async()=>{},getToken:()=>location.pathname==='/account/'?'synthetic.fixture.proof':null};"});
     if(u.pathname==='/software/inventory/employee-transport.js'){const source=await fs.readFile(process.env.INVENTORY_QA_ROOT?path.join(process.env.INVENTORY_QA_ROOT,'employee-transport.js'):path.join(root,u.pathname),'utf8'),guard="global.location.origin !== 'https://tealabhokkaido.com'";assert.equal(source.split(guard).length,2);return route.fulfill({contentType:'text/javascript',body:source.replace(guard,'global.location.origin !== '+JSON.stringify(origin))});}
     return route.continue();
    }
