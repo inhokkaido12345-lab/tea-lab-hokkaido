@@ -213,15 +213,15 @@
     const status=document.getElementById('journal-status'),login=document.getElementById('journal-login');
     document.getElementById('journal-month').value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit'}).format(new Date()).slice(0,7);
     status.setAttribute?.('aria-busy','true');
-    try{await global.liff.init({liffId:config.liffId});login.hidden=global.liff.isLoggedIn();
-      login.addEventListener('click',()=>global.liff.login({redirectUri:global.location.origin+global.location.pathname}));
+    try{await (global.TlhStaff?.time||global.liff).init({liffId:config.liffId});login.hidden=(global.TlhStaff?.time||global.liff).isLoggedIn();
+      login.addEventListener('click',()=>(global.TlhStaff?.time||global.liff).login({redirectUri:global.location.origin+global.location.pathname}));
       const audience=document.body.dataset.audience==='admin'?'admin':'employee';
-      status.textContent=login.hidden?'表示する月を選んで確認してください。':'LINEログインが必要です。';const viewer=init({liff:global.liff,gasUrl:config.gasUrl,audience,report:audience==='admin',exporter:audience==='admin'?global.TlhMonthlyReport.init():null,cards:document.getElementById('journal-cards')});
+      status.textContent=login.hidden?'表示する月を選んで確認してください。':'LINEログインが必要です。';const viewer=init({liff:(global.TlhStaff?.time||global.liff),gasUrl:config.gasUrl,audience,report:audience==='admin',exporter:audience==='admin'?global.TlhMonthlyReport.init():null,cards:document.getElementById('journal-cards')});
       const autoReads=global.TlhAutoRead.init();let adminAllowed=false;
       const permitted=()=>login.hidden&&(audience!=='admin'||adminAllowed&&!!document.getElementById('journal-employee').value);
       for(const id of ['journal-month','journal-employee'])document.getElementById(id).addEventListener('change',()=>autoReads.again('journal',permitted));
       if(audience!=='admin'){if(login.hidden)autoReads.once('journal',permitted);return;}
-      const overview=global.TlhAdminOverview.init({liff:global.liff,gasUrl:config.gasUrl,select:document.getElementById('journal-employee'),
+      const overview=global.TlhAdminOverview.init({liff:(global.TlhStaff?.time||global.liff),gasUrl:config.gasUrl,select:document.getElementById('journal-employee'),
         onAuthorization:allowed=>{adminAllowed=allowed;document.getElementById('journal-admin-option').disabled=!allowed;viewer.setAdminAllowed(allowed);}});
       if(login.hidden)overview.start();
     }catch(_e){status.textContent='LINEログインを準備できません。';} finally { status.setAttribute?.('aria-busy','false'); }

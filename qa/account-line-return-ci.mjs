@@ -1,3 +1,4 @@
+import {createHmac as sessionMac} from 'node:crypto';
 /** Real generated account/callback in Chromium, synthetic LIFF and signed Core only. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -29,6 +30,14 @@ export async function checkAccountLineReturn({browser,root,mime}){
     const req=route.request(),u=new URL(req.url());
     if(u.hostname==='script.google.com'&&req.method()==='POST'){
      const fields=Object.fromEntries(new URLSearchParams(req.postData()||''));
+     if(fields.action==='bridgeStaffSessionV1'){
+      assert.notEqual(c.name,'LINE');assert.equal(fields.command,'ISSUE');assert.equal(fields.device,'shared');
+      assert.equal(fields.idToken,'synthetic.fixture.proof');
+      const start=Date.now(),type='TLH_SESSION_V1',nonce=fields.nonce;
+      const data=JSON.stringify(c.reply==='unregistered'?{code:'ONCE'}:{code:'ISSUED',id:'c'.repeat(32),start,until:start+43200000});
+      const mac=sessionMac('sha256',fields.responseKey).update([type,nonce,data].join('\n')).digest('hex');
+      return route.fulfill({contentType:'text/html; charset=utf-8',body:replyHTML({type,nonce,data,mac},origin)});
+     }
      actions.push({command:fields.action,phase:fields.phase});
      if(fields.action!=='bridgeAccountAccessOverviewV1'||fields.phase!=='READ_SELF')return route.abort();
      return route.fulfill({contentType:'text/html; charset=utf-8',body:replyHTML(fixtureReply(fields,c.reply),origin)});
@@ -45,6 +54,7 @@ export async function checkAccountLineReturn({browser,root,mime}){
    assert.equal(await page.evaluate(()=>window.TlhAccountLogin.usePopup),false,c.name);
    assert.equal(actions.length,0);
    await page.locator('#account-login').click();
+   if(c.name!=='LINE')await page.locator('#tlh-device button').first().click();
    {
     if(c.reply==='unregistered'){
      await page.locator('#account-create').waitFor({state:'visible'});

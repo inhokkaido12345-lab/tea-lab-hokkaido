@@ -1,5 +1,7 @@
 # TLH Inventory
 
+**2026年12月16日の業務アプリ共通ログイン**　同じブラウザでは発行から共用12時間・個人30日間。ログイン中も権限は各操作で確認します。交代時は上部の「ログアウト」で同じブラウザの4画面を終了します。[ログイン保持とログアウトの手順](https://github.com/inhokkaido12345-lab/tea-lab-hokkaido/blob/main/account/README.md)を参照してください。
+
 [在庫アプリ](https://tealabhokkaido.com/software/inventory/)。WorkTimeと別のオンラインPWAです。
 
 ## 利用を始める

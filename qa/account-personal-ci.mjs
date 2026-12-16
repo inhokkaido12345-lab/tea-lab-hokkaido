@@ -13,7 +13,7 @@ try{for(const width of [390,1280])for(const scenario of ['signup','unknown-servi
  try{
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await context.route('**/*',async route=>{const req=route.request(),u=new URL(req.url());if(u.origin===origin){
- if(u.pathname==='/software/inventory/employee-login.js')return route.fulfill({contentType:'application/javascript',body:"window.TlhInventoryLogin={clearToken(){},login:async()=>{},getToken:()=> 'synthetic.fixture.proof'};"});
+ if(u.pathname==='/account/line-login.js')return route.fulfill({contentType:'application/javascript',body:"window.TlhAccountLogin={clearToken(){},login:async()=>{},getToken:()=> 'synthetic.fixture.proof'};"});
  if(u.pathname==='/account/activation-services.js'&&scenario==='unsafe-path')return route.fulfill({contentType:'application/javascript',body:"window.TlhActivationServices=[{serviceId:'INVENTORY',label:'在庫',path:'/\\\\evil.test/',permissions:[]}];"});
  return route.continue();}
  if(u.origin==='https://script.google.com'&&req.method()==='POST'){const p=Object.fromEntries(new URLSearchParams(req.postData()));requests.push(p.action);let reply;

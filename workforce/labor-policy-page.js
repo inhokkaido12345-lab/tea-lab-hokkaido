@@ -12,15 +12,15 @@
     let stopped=false,allowed=false;
     global.addEventListener('pagehide',()=>{stopped=true;allowed=false;});
     const reads=global.TlhAutoRead.init(),gasUrl=global.TlhCurrentWorkplace.config.endpoint;
-    const viewer=global.TlhLaborPolicy.init({gasUrl,liff:global.liff});
-    const access=global.TlhAdminAccess.init({gasUrl,liff:global.liff,frame:document.getElementById('admin-access-frame'),status,
+    const viewer=global.TlhLaborPolicy.init({gasUrl,liff:(global.TlhStaff?.time||global.liff)});
+    const access=global.TlhAdminAccess.init({gasUrl,liff:(global.TlhStaff?.time||global.liff),frame:document.getElementById('admin-access-frame'),status,
       onState:value=>{allowed=value===true&&!stopped;viewer.setAllowed(allowed);if(allowed)reads.once('labor',()=>allowed&&!stopped);}});
     // 通常のLINEログインだけ。認可URL/店舗指定/認証情報を独自に組み立てない。
-    login.addEventListener('click',()=>{if(!stopped)global.liff.login({redirectUri:global.location.origin+global.location.pathname});});
+    login.addEventListener('click',()=>{if(!stopped)(global.TlhStaff?.time||global.liff).login({redirectUri:global.location.origin+global.location.pathname});});
     try{
-      await global.liff.init({liffId:'2011940133-JXUDzLnG'});
+      await (global.TlhStaff?.time||global.liff).init({liffId:'2011940133-JXUDzLnG'});
       if(stopped)return;
-      if(!global.liff.isLoggedIn()){login.hidden=false;status.textContent='LINEログインが必要です。ログイン後に管理者権限を確認します。';return;}
+      if(!(global.TlhStaff?.time||global.liff).isLoggedIn()){login.hidden=false;status.textContent='LINEログインが必要です。ログイン後に管理者権限を確認します。';return;}
       access.start();
     }catch(_e){if(!stopped){viewer.setAllowed(false);status.textContent='LINEログインを準備できません。画面を開き直してください。';}}
   }

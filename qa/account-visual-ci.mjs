@@ -23,7 +23,7 @@ try{for(const viewport of [{width:390,height:844},{width:1280,height:900}])for(c
   page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{const u=new URL(r.url());if(u.origin===origin&&r.status()>=400&&/\.(?:js|css|woff2?)(?:$)/.test(u.pathname))errors.push('LOCAL_ASSET_MISSING:'+u.pathname);});await page.clock.install();
   await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());
    if(url.origin===origin){
-    if(url.pathname==='/software/inventory/employee-login.js')return route.fulfill({contentType:'application/javascript',body:"window.TlhInventoryLogin={clearToken(){},login:async()=>{},getToken:()=> 'synthetic.fixture.proof'};"});
+    if(url.pathname==='/account/line-login.js')return route.fulfill({contentType:'application/javascript',body:"window.TlhAccountLogin={clearToken(){},login:async()=>{},getToken:()=> 'synthetic.fixture.proof'};"});
     return route.continue();
    }
    if(url.origin==='https://script.google.com'&&req.method()==='POST'){

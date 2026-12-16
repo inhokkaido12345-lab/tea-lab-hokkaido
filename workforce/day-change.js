@@ -191,12 +191,12 @@
     const status=document.getElementById('change-status'),login=document.getElementById('change-login');
     status.setAttribute?.('aria-busy','true');
     try{
-      await global.liff.init({liffId:config.liffId});login.hidden=global.liff.isLoggedIn();
-      login.addEventListener('click',()=>global.liff.login({redirectUri:global.location.origin+global.location.pathname}));
+      await (global.TlhStaff?.time||global.liff).init({liffId:config.liffId});login.hidden=(global.TlhStaff?.time||global.liff).isLoggedIn();
+      login.addEventListener('click',()=>(global.TlhStaff?.time||global.liff).login({redirectUri:global.location.origin+global.location.pathname}));
       status.textContent=login.hidden?'操作を選んで内容を確認してください。':'LINEログインが必要です。';
       const audience=document.body.dataset.audience==='admin'?'admin':'employee';
       const autoReads=global.TlhAutoRead.init();let adminAllowed=false;
-      let list=null,overview=null;const editor=init({liff:global.liff,gasUrl:config.gasUrl,audience,batchBlocked:()=>list?.batchBusy?.()===true,onStateChange:()=>list?.refreshControls?.(),onApplied:()=>{if(list)list.invalidate();if(overview)overview.invalidateCount();if(list)autoReads.again('pending',()=>adminAllowed);}});
+      let list=null,overview=null;const editor=init({liff:(global.TlhStaff?.time||global.liff),gasUrl:config.gasUrl,audience,batchBlocked:()=>list?.batchBusy?.()===true,onStateChange:()=>list?.refreshControls?.(),onApplied:()=>{if(list)list.invalidate();if(overview)overview.invalidateCount();if(list)autoReads.again('pending',()=>adminAllowed);}});
       if(audience!=='admin')return; // 本人申請ページに管理一覧/起動確認を作らない。
       let recovering=false,recoveryUsed=false,recoveryContext=null;
       function showAdmin(allowed){
@@ -205,21 +205,21 @@
         list.setAllowed(allowed);
         if(changed){if(allowed)autoReads.once('pending',()=>adminAllowed);else autoReads.invalidate(['pending']);}
       }
-      overview=global.TlhAdminOverview.init({liff:global.liff,gasUrl:config.gasUrl,select:document.getElementById('change-employee'),
+      overview=global.TlhAdminOverview.init({liff:(global.TlhStaff?.time||global.liff),gasUrl:config.gasUrl,select:document.getElementById('change-employee'),
         canStart:()=>!recovering,canRefresh:()=>!list?.batchBusy?.()&&!document.getElementById('change-employee').disabled&&document.getElementById('change-commit').disabled,
         onAuthorization:(allowed,reason)=>{
           showAdmin(allowed);
           // 旧版と同じ退避経路: 名簿だけの異常で独立した承認待ちまで塞がない。拒否/偽装/timeoutでは試さない。
           if(reason!=='service'||recoveryUsed)return;
           recoveryUsed=true;
-          let proof;try{proof=global.liff.getIDToken();}catch(_e){}
+          let proof;try{proof=(global.TlhStaff?.time||global.liff).getIDToken();}catch(_e){}
           const workplace=global.TlhCurrentWorkplace;
           if(!proof)return;
-          recoveryContext=()=>global.liff.getIDToken()===proof&&global.TlhCurrentWorkplace===workplace&&(!workplace||workplace.locationMatches());
+          recoveryContext=()=>(global.TlhStaff?.time||global.liff).getIDToken()===proof&&global.TlhCurrentWorkplace===workplace&&(!workplace||workplace.locationMatches());
           recovering=true;legacyGate.start();
         }});
-      list=global.TlhPendingApprovals.init({liff:global.liff,gasUrl:config.gasUrl,onSelect:(code,group,name)=>overview.selectEmployee(code,name)&&editor.selectRequest(code,group),onCount:overview.setCount,canBatch:()=>editor.canBatch(),onBatchApplied:()=>overview.invalidateCount()});
-      const legacyGate=global.TlhAdminAccess.init({liff:global.liff,gasUrl:config.gasUrl,frame:document.getElementById('admin-access-frame'),status:null,
+      list=global.TlhPendingApprovals.init({liff:(global.TlhStaff?.time||global.liff),gasUrl:config.gasUrl,onSelect:(code,group,name)=>overview.selectEmployee(code,name)&&editor.selectRequest(code,group),onCount:overview.setCount,canBatch:()=>editor.canBatch(),onBatchApplied:()=>overview.invalidateCount()});
+      const legacyGate=global.TlhAdminAccess.init({liff:(global.TlhStaff?.time||global.liff),gasUrl:config.gasUrl,frame:document.getElementById('admin-access-frame'),status:null,
         onState:(allowed,reason)=>{
           if(!recovering||reason==='checking')return;
           recovering=false;let matches=false;try{matches=recoveryContext?.()===true;}catch(_e){}

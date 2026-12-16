@@ -86,7 +86,7 @@
    activation=global.TlhServiceActivation?.init({gasUrl:endpoint,liff:proof,getActor:()=>verifiedActor,services:global.TlhActivationServices,singleRegistration:true,registrationState:()=>unregistered?'unregistered':registrationConfirmed?'registered':'unknown',onRegister:submitRegistration,blocked:()=>!!services?.busy()||!!request||!!common?.busy()||!!grants?.busy()||!!staff?.busy()||!!operations?.busy(),onState:controls,onSuccess:refreshSelf});
    access=global.TlhAccountAccessOverview?.init({gasUrl:endpoint,liff:proof,serviceSummaryOnly:true,onVerified:(d,state)=>{verifiedActor=d?.accountId||null;services?.verified(d);selfReadState=d?'registered':state==='not_registered'?'unregistered':state==='error'?'error':'checking';unregistered=!d&&state==='not_registered';registrationConfirmed=!!d;activation?.syncRegistration?.();if(!d){managementChecked=false;tabs?.management(state==='error'?'error':'checking','overview');}if(unregistered)tabs?.management('denied','overview');if(d)status.textContent='登録済みのアカウントを確認しました。'+(personalPurpose&&!destination?' 利用先を確認できません。元のアプリから開き直してください。':'');else if(unregistered)status.textContent='このLINEのアカウントは未登録です。';else if(state==='error')status.textContent='登録状態を確認できませんでした。再読込してください。';else status.textContent='登録状態を確認しています…';controls();if(d&&!managementChecked){managementChecked=true;const managed=d.operatingRoles.some(r=>r.effective&&(r.role==='ORGANIZATION_OPERATOR'||r.role==='STORE_SERVICE_ADMIN'&&r.serviceId==='INVENTORY'));if(managed)checkManagement();else tabs?.management('denied','overview');}if(!d)operations?.invalidate();tabs?.roles(d||(unregistered?{operatingRoles:[]}:null),state);const root=d?.operatingRoles.some(r=>r.role==='PLATFORM_OPERATOR'&&r.effective);$('account-platform-link').hidden=!root;$('account-platform-reason').textContent=root?'Platform運営ロールを確認しました。個々の操作には追加の会社権限確認があります。':d?'Platform全体の運営権限はありません。会社・店舗管理とは別です。':'Platform運営権限は未確認です。利用条件を更新して確認してください。';}});
    ready=true;tabs?.ready();$('account-tools').hidden=false;login.hidden=true;$('account-reload').hidden=false;
-   status.textContent='LINEから本人確認情報を受け取りました。登録状態を確認しています。';access?.load();
+   status.textContent='本人確認情報を受け取りました。登録状態を確認しています。';access?.load();
  }
  login.addEventListener('click',async()=>{
   if(services?.busy()||stopped||loggingIn||ready||global!==global.top)return;
@@ -147,7 +147,10 @@
  if(arrived)completeLogin();
  }
  const returning=document.body?.hasAttribute?.('data-account-auth-return')===true;
- if(!returning){start(false);return;}
+ if(!returning){
+  if(global.TlhStaff&&broker?.restore)broker.restore().then(ok=>start(ok)).catch(()=>{});
+  else start(false);return;
+ }
  // The callback keeps all workflow UI hidden until the known query and canonical URL are restored.
  const notice=document.getElementById('account-auth-status'),back=document.getElementById('account-auth-back');
  if(broker?.version!==1||!broker.isReturning?.()||typeof broker.resume!=='function'){

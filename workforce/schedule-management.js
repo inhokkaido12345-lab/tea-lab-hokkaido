@@ -197,10 +197,10 @@
   global.TlhScheduleManagement=Object.freeze({init,verify});
 if(document.currentScript?.dataset.bootstrap==='true')global.addEventListener('DOMContentLoaded',async()=>{
  const status=document.getElementById('schedule-management-status');
- try{global.TlhAutoRead.init();await global.liff.init({liffId:'2011940133-JXUDzLnG'});
- if(!global.liff.isLoggedIn()){global.TlhSchedule.createLoginRecovery({button:document.getElementById('schedule-management-login'),liff:global.liff}).require();status.textContent='管理者のLINEログインが必要です。';return;}
+ try{global.TlhAutoRead.init();await (global.TlhStaff?.time||global.liff).init({liffId:'2011940133-JXUDzLnG'});
+ if(!(global.TlhStaff?.time||global.liff).isLoggedIn()){global.TlhSchedule.createLoginRecovery({button:document.getElementById('schedule-management-login'),liff:(global.TlhStaff?.time||global.liff)}).require();status.textContent='管理者のLINEログインが必要です。';return;}
  document.getElementById('schedule-management-month').value=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit'}).format(new Date());
- await init({gasUrl:global.TlhCurrentWorkplace.config.endpoint,liff:global.liff}).load();
+ await init({gasUrl:global.TlhCurrentWorkplace.config.endpoint,liff:(global.TlhStaff?.time||global.liff)}).load();
  }catch(_e){status.textContent='通信を開始できません。画面を開き直してください。';status.setAttribute('aria-busy','false');}
 });
 })(window);

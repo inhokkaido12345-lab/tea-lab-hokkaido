@@ -48,6 +48,6 @@
   n.reset.addEventListener('click',()=>{if(pending||uncertain||stopped||blocked)return;draft=null;reviewed=false;n.review.hidden=true;n.summary.textContent='';n.status.textContent='入力内容を確認してください。';controls();});
   g.addEventListener('pagehide',()=>{stopped=true;draft=null;reviewed=false;for(const k of ['old','name','date','new'])n[k].value='';n.summary.textContent='';n.review.hidden=true;finish();});controls();
  }
- async function bootstrap(){const status=document.getElementById('code-change-status');try{await g.liff.init({liffId:config.liffId});if(!g.liff.isLoggedIn()){status.textContent='LINEログインの確認・やり直しからログインしてください。';return;}init({liff:g.liff,gasUrl:config.gasUrl});status.textContent='変更する従業員の現在情報を入力してください。';}catch(_e){status.textContent='LINEログインを確認できません。ログインの確認・やり直しをご利用ください。';}finally{status.setAttribute('aria-busy','false');}}
+ async function bootstrap(){const status=document.getElementById('code-change-status');try{await (g.TlhStaff?.time||g.liff).init({liffId:config.liffId});if(!(g.TlhStaff?.time||g.liff).isLoggedIn()){status.textContent='LINEログインの確認・やり直しからログインしてください。';return;}init({liff:(g.TlhStaff?.time||g.liff),gasUrl:config.gasUrl});status.textContent='変更する従業員の現在情報を入力してください。';}catch(_e){status.textContent='LINEログインを確認できません。ログインの確認・やり直しをご利用ください。';}finally{status.setAttribute('aria-busy','false');}}
  g.TlhStaffCodeChange=Object.freeze({init,verify,config});if(document.currentScript?.dataset.bootstrap==='true')bootstrap();
 })(window);

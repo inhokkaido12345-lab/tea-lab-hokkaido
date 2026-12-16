@@ -42,7 +42,10 @@
     }
     if(!['/software/inventory/','/software/inventory/index.html','/inventory/','/workforce/inventory/'].includes(global.location.pathname))throw Error('NOT_CONFIGURED');
     configured=true;
-    if(flow){if(!flow.getToken?.())showLogin();return;}
+    if(flow){
+      if(global.TlhStaff&&await flow.restore?.()&&!stopped){login.hidden=true;document.getElementById('refresh')?.click();return;}
+      if(!flow.getToken?.())showLogin();return;
+    }
     if (!global.liff) throw Error('LOGIN_UNAVAILABLE');
     await Promise.race([global.liff.init({liffId: config.liffId}),
       new Promise((_, reject) => setTimeout(() => reject(Error('LOGIN_UNAVAILABLE')), 15000))]);
@@ -175,7 +178,7 @@
       const form = document.createElement('form');
       form.method = 'POST';form.action = config.apiUrl;form.target = frame.name;form.hidden = true;
       for (const [name, value] of Object.entries({action: 'inventoryEmployeeV1', command,
-        idToken, input: JSON.stringify(input), nonce: current.nonce, responseKey: current.responseKey})) {
+        idToken:global.TlhStaff?.token()===idToken?global.TlhStaff.proof():idToken, input: JSON.stringify(input), nonce: current.nonce, responseKey: current.responseKey})) {
         const field = document.createElement('input');field.type = 'hidden';field.name = name;field.value = value;form.appendChild(field);
       }
       document.body.appendChild(form);
