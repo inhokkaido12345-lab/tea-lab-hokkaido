@@ -197,8 +197,6 @@ details p{font-size:13px;padding:8px 0}
 .credit-label{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--mute);font:600 10px/1.5 var(--sans);letter-spacing:.19em}
 .credit-label::before,.credit-label::after{content:"";height:1px;width:36px;background:var(--line)}
 .credit-name{margin-top:7px;font:600 clamp(11px,3.44vw,16px)/1.5 var(--serif);letter-spacing:.038em}
-.credit-name span{display:inline-block;overflow-wrap:normal}
-.division{color:var(--rust);font:600 .82em/1.5 var(--sans);letter-spacing:.11em;word-spacing:.22em;margin-left:.22em}
 dialog{border:1px solid #ad9985;padding:28px;background:var(--paper);color:var(--ink);max-width:min(500px,94vw);width:100%;max-height:90dvh}
 .contact-text{white-space:pre-wrap;overflow-wrap:anywhere}
 .contact-log{margin-top:8px}.contact-log summary{cursor:pointer;font-size:13px}
