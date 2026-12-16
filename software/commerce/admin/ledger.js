@@ -803,7 +803,11 @@ function passPrintTarget(markup,width){
 }
 function previewRoll(kind,day,width,mode){
   const star=mode==='star',mm=width===58?48:72,markup=rollMarkup(kind,day),checked=Date.now(),version=db.seq;
-  popup('印刷内容の確認',`<style>${rollStyles}</style>
+  // 店舗のMCP31で80 mmの右端が「個」1文字分欠けた。左端と文字サイズを保ち、
+  // border-box の内側で右だけを約6 mm広げる。確認画面と印刷で同じ値を使う。
+  const rightInset=!star&&width===80?'7mm':'.25em';
+  popup('印刷内容の確認',`<style>${rollStyles}
+    #roll-proof .roll-slip{padding-right:${rightInset}}</style>
     <div id="roll-proof" style="width:${mm}mm;max-width:100%;margin:auto">${markup}</div>
     <p class="small">${paperNames[width]}　${star?'Star PassPRNTに切り替わります。':printHint(String(width),mode)}</p>
     ${star?'<a id="roll-go" href="#" rel="noreferrer" style="background:var(--ink);color:white;text-align:center;padding:10px;text-decoration:none">PassPRNTで印刷</a><p id="roll-result" role="status" class="small"></p>':
@@ -848,7 +852,7 @@ function previewRoll(kind,day,width,mode){
       @page{size:auto;margin:0}
       @media print{#test-status,body:has(#test-status) #paper::before{display:none}
         html,body,#paper{margin:0;padding:0;height:auto;min-height:0;background:white}
-        #paper .roll-slip{width:${mm}mm;max-width:100%;margin:0 auto;padding:.2em .25em 0}}
+        #paper .roll-slip{width:${mm}mm;max-width:100%;margin:0 auto;padding:.2em ${rightInset} 0 .25em}}
       </style>${markup}`;
     window.addEventListener('afterprint',()=>paper.replaceChildren(),{once:true});
     window.print();
