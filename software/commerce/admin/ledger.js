@@ -392,6 +392,17 @@ function transitFor(service,key){
  };
 }
 const staffTransit=transitFor(previewPath?'preview':'commerce',intentKey);
+// ホーム画面から別のブラウザに移るとCookieも共有できないことがある。
+// LINE内で独立して開始する固定リンクには、元のURLや本人確認情報を渡さない。
+function offerLineLedger(button,recovery=false){
+  if(previewPath||!/Android|iPhone|iPod/i.test(navigator.userAgent)||/Line\//i.test(navigator.userAgent))return;
+  if(!recovery&&!matchMedia('(display-mode: standalone)').matches&&!navigator.standalone)return;
+  const open=document.createElement('button');
+  open.type='button';open.textContent='LINEアプリで予約台帳を開く';
+  open.onclick=()=>location.assign('https://miniapp.line.me/2011940133-JXUDzLnG/commerce/?launch=line');
+  button.before(open);
+  if(!recovery)button.textContent='ブラウザでTLH Accountにログイン';
+}
 // 端末のアプリ切替で保存領域が変わることがある。失敗した応答を流用せず、
 // 本人が押したときだけ、今のタブから新しい照合番号でやり直す。
 async function beginStaffLogin(halt){
@@ -419,6 +430,7 @@ function loginIssue(halt,code,message){
     catch{help.textContent=url;help.style.overflowWrap='anywhere'}
   };
   retry.after(help,copy);
+  offerLineLedger(retry,true);
   return false;
 }
 // 在庫と同じ従業員用LIFFの配下で本人確認し、このタブ内で台帳を起動する。
@@ -428,6 +440,7 @@ async function staffLogin(gas,initializeLine,halt){
   if([entry,entry+'index.html'].includes(location.pathname)){
     mainView.innerHTML='<main class="wrap stack hero"><h1>The TEA　予約台帳</h1><button type="button">TLH Accountでログイン</button></main>';
     const button=mainView.querySelector('button');
+    offerLineLedger(button);
     if(rehearsal)addConnectionCheck(gas);
     button.onclick=()=>{
       button.disabled=true;
@@ -439,6 +452,16 @@ async function staffLogin(gas,initializeLine,halt){
   if(location.pathname!==callback)return fail('L02','予約台帳の入口からログインをお願いいたします。');
   let intent;
   const params=new URLSearchParams(location.search),id=params.get('request');
+  // LINE内の新規起動と、ブラウザで開始済みのOAuth応答を混ぜない。
+  // launch は行き先の目印に過ぎず、従業員であることは従来どおりサーバーで検証する。
+  if(params.has('launch')){
+    if(previewPath||location.search!=='?launch=line'||location.hash)return fail('L03','ログインの入口をご確認ください。');
+    try{await initializeLine()}catch{return fail('L06','LINEのログイン機能を読み込めませんでした。')}
+    if(!liff.isInClient())return fail('L09','LINEアプリ内でお開きください。');
+    if(!liff.isLoggedIn()||!liff.getIDToken())return fail('L07','LINEからログイン結果を受け取れませんでした。');
+    history.replaceState(null,'',entry);
+    return true;
+  }
   try{
     await staffTransit.claim(id,params,(at,step)=>({id,at,sent:step==='oauth'}));
     const raw=sessionStorage.getItem(intentKey);
