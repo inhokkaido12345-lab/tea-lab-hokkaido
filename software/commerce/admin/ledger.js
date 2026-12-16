@@ -438,7 +438,8 @@ function loginIssue(halt,code,message){
 async function staffLogin(gas,initializeLine,halt){
   if(window!==window.top||location.origin!=='https://tealabhokkaido.com')throw Error();
   if([entry,entry+'index.html'].includes(location.pathname)){
-    mainView.innerHTML='<main class="wrap stack hero"><h1>The TEA　予約台帳</h1><button type="button">TLH Accountでログイン</button></main>';
+    mainView.innerHTML=`<div class="wrap"><header class="bar">${brandHeader}</header>
+      <main class="stack hero"><h1>予約台帳</h1><button type="button">TLH Accountでログイン</button></main></div>`;
     const button=mainView.querySelector('button');
     offerLineLedger(button);
     if(rehearsal)addConnectionCheck(gas);
@@ -1090,7 +1091,7 @@ function adminPage(){
     panel=`<input type="search" id="order-search" placeholder="予約番号・お受け取り名で検索" aria-label="予約番号・お受け取り名で検索" autocomplete="off" value="${esc(orderSearch)}">
       <div id="matching-orders">${matchingRecords(list)}</div>`;
   }
-  return `<div class="hero"><div class="kicker">TLH COMMERCE　　SUSUKINO</div><h1>予約台帳</h1></div>
+  return `<div class="hero"><h1>予約台帳</h1></div>
   ${db.flow&&(db.flow.active||tab==='alerts')?'<p class="notice" role="status">本人限定の通知試験　'+
     (db.flow.active?'実施中':'終了')+(db.flow.number?'　予約 '+esc(db.flow.number):'')+
     '　LINE受付済み '+db.flow.accepted+'件（最大7件）<br>従業員用も試験担当者だけに届きます。グループには送信しません。</p>':''}
@@ -1351,10 +1352,9 @@ function render(top=false){
   const tools=remote?(remote.staffPage?'<b>TLH Account　店舗管理</b><span id="ledger-status" role="status"></span>'+button('refresh','台帳を更新'):''):`<b>試作版　送信は行いません</b>${page==='admin'?button('clock',now.replace('T',' '))+button('reset','初期化'):button('page','店舗管理','link','admin')}`;
   mainView.innerHTML=`${tools?'<div class="tools">'+tools+'</div>':''}
   <div class="wrap"><header class="bar">${brandHeader}
-  ${remote?.staffPage?'<small>TLH Commerce</small>':nav([['shop','ご予約'],['mine','ご予約一覧'],...(page==='admin'?[['admin','店舗管理']]:[])],page,'page')}</header>
+  ${remote?.staffPage?'':nav([['shop','ご予約'],['mine','ご予約一覧'],...(page==='admin'?[['admin','店舗管理']]:[])],page,'page')}</header>
   ${persist?'':'<p class="warning">この環境では内容を保存できません。画面を閉じると入力内容が消えますので、ご注意ください。</p>'}
-  <main>${page==='shop'?shopPage():page==='mine'?historyPage():adminPage()}</main>
-  <footer class="between"><small>The TEA　ココノススキノ店</small><small>TLH Commerce${remote?'':'　試作版　価格・営業時間は仮のものです'}</small></footer></div>`;
+  <main>${page==='shop'?shopPage():page==='mine'?historyPage():adminPage()}</main></div>`;
   if(page==='shop')labelQuantities();
   remote?.status();
   if(top)window.scrollTo(0,0);
