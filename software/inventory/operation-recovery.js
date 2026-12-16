@@ -18,13 +18,28 @@
   function render(note=lastNote){
    lastNote=note;
    const h=host();if(!h)return;h.replaceChildren();if(stopped)return;let r;try{r=read();}catch{note='復旧情報を安全に読めないため、保存を停止しています。ログイン・読取はできます。';}
+   h.className=r?'store-context':'';
    const p=document.createElement('p');
    if(note){p.textContent=note;h.appendChild(p);}
    if(!r)return;
    const info=document.createElement('p');
    if(!currentActor()||actor!==r.expectedActorId){info.textContent='未確認の保存があります。保存した本人のLINEでログインしてください。別の本人の情報は表示しません。';h.appendChild(info);return;}
-   info.textContent='未確認の保存：店舗 '+r.storeId+' ／操作 '+r.operationId+'。この復旧は在庫の保存操作だけが対象です。所属・店舗操作は対象外です。'+(Date.now()>r.expiresAt?'。確認期限を過ぎていますが、未保存とは限りません。':'。新しく同じ操作をしないでください。');h.appendChild(info);
+   // 控えがあるだけでは保存の成否は分からない。期限を過ぎても照会できる。
+   // 選択中の店舗とこの控えの店舗は異なることがあるので、表示中の店名で代用しない。
+   if(!note){
+    info.textContent='前回の在庫操作が保存されたか確認してください。同じ操作は繰り返さないでください。';
+    h.appendChild(info);
+   }
    const button=document.createElement('button');button.type='button';button.dataset.recovery='command-status';button.textContent='保存済みか確認する（再送しない）';button.disabled=busy||stopped;button.onclick=()=>{if(!g.TlhInventoryView?.confirmPending?.())return check();};h.appendChild(button);
+   // 本人確認後だけ、照合に必要なIDを折りたたんで表示。端末の値はHTMLとして解釈しない。
+   const details=document.createElement('details'),summary=document.createElement('summary');
+   details.className='forecast-explanation';
+   summary.textContent='問い合わせ用の詳細';details.appendChild(summary);
+   const fields=['店舗ID：'+r.storeId,'操作ID：'+r.operationId];
+   if(Date.now()>r.expiresAt)fields.push('保存操作から7日を過ぎています。引き続き保存結果を確認できます。');
+   fields.push('確認できるのは在庫の保存だけです。所属や店舗の変更は対象外です。');
+   for(const text of fields){const line=document.createElement('p');line.textContent=text;details.appendChild(line);}
+   h.appendChild(details);
   }
   async function exclusive(fn){
    if(stopped)return result('PAGE_CLOSED');
@@ -51,7 +66,7 @@
    const reply=await send('STATUS',input,session),v=reply.value;if(stopped)return result('PAGE_CLOSED');
    if(getSession()!==session||JSON.stringify(read())!==JSON.stringify(r))return result('RECOVERY_UNKNOWN');
    if(!reply.ok||!v||Object.keys(v).sort().join(',')!=='canCreateReplacement,expectedActorId,operationId,status,storeId,version'||Object.entries(input).some(([k,value])=>v[k]!==value)||v.canCreateReplacement!==false||!['SAVED','UNKNOWN'].includes(v.status)){render('保存結果を確認できません。操作は再送していません。');return result('RECOVERY_UNKNOWN');}
-   if(v.status==='UNKNOWN'){render('保存済みか確定できません。未保存ではありません。新しい操作をせず、管理者に確認してください。');return result('RECOVERY_UNKNOWN');}
+   if(v.status==='UNKNOWN'){render('保存結果を確認できませんでした。同じ操作を繰り返さず、管理者にお問い合わせください。');return result('RECOVERY_UNKNOWN');}
    remove(r);g.TlhInventoryView?.recoveryResolved?.();g.TlhInventoryView?.invalidate?.();render('保存済みを確認しました。再送せず「最新の記録を読む」で内容を確認してください。');return {...result('RECOVERY_SAVED'),recovered:{operationId:r.operationId,storeId:r.storeId}};
   }
   async function check(){return exclusive(async()=>{busy=true;try{const r=read();return r?await status(r):result('RECOVERY_NOT_PENDING');}catch{render('保存結果を確認できません。再送せず、もう一度確認してください。');return result('RECOVERY_UNKNOWN');}finally{busy=false;render();}});}
