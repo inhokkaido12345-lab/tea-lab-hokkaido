@@ -74,6 +74,52 @@
         options.liff.login({redirectUri});
       }catch(_e){loginPending=false;n.status.textContent='LINEログインを開始できませんでした。もう一度お試しください。';controls();}
     });
+    // ホーム初回限定。送信元・外署名はhome-read、内署名と型は各controllerで検証する。
+    // 署名やIDの不一致は描画前に停止。署名済み業務エラーだけを個別表示。単独更新はloadを残す。
+    // 証明の変更・離脱・期限切れ後に古い本人を復活させない。拡張時はlayoutと連携試験を同期。
+    function loadProfile(){
+      const transport=options.profileTransport;
+      if(!transport?.profile||!common?.prepareInitial||!company?.prepareInitial||pending||stopped||
+        loginRequired||loginPending||global!==global.top||!crypto.subtle)return false;
+      let proof;try{proof=options.liff.getIDToken();}catch(_e){}
+      if(!proof)return false;
+      const relatedStatus=['common-self-status','company-self-status'].map(id=>document.getElementById(id));
+      const r={profile:true};pending=r;clear();controls();
+      n.status.textContent='登録情報・所属・会社一覧を確認しています。';
+      const fail=login=>{
+        if(stopped||pending!==r)return;
+        clear();if(login)requireLogin();
+        n.status.textContent=login?messages.ACCOUNT_INFO_LOGIN_REQUIRED:'一括取得できませんでした。各項目の更新ボタンで確認してください。';
+        for(const status of relatedStatus)status.textContent='未確認です。更新ボタンで確認してください。';
+        finish();
+      };
+      let batch;
+      try{batch=transport.profile(proof);}catch(_e){fail(false);return true;}
+      const {input,reply}=batch;
+      r.timer=setTimeout(()=>{if(pending===r){transport.cancel(input.nonce);fail(false);}},30000);
+      reply.then(async d=>{
+        if(stopped||pending!==r)return;
+        if(!exact(d,['action','nonce','account','common','company'])||!await verify(d.account,input))throw Error('PROFILE_SIGNATURE');
+        const info=d.account.code==='ACCOUNT_INFO_READY'?parseInfo(d.account.info):null;
+        if(d.account.code==='ACCOUNT_INFO_READY'&&!info)throw Error('PROFILE_ACCOUNT');
+        const id=info?.tlhAccountId??null;
+        const [showCommon,showCompanies]=await Promise.all([
+          common.prepareInitial(d.common,{nonce:input.commonNonce,responseKey:input.commonKey},id),
+          company.prepareInitial(d.company,{nonce:input.companyNonce,responseKey:input.companyKey},id)
+        ]);
+        if(stopped||pending!==r)return;
+        if(proof!==options.liff.getIDToken()||global.TlhCurrentWorkplace&&!global.TlhCurrentWorkplace.locationMatches())return fail(false);
+        if(info){
+          common.setAccount(id);company.setAccount(id);render(n.fields,info);n.result.hidden=false;
+          showCommon();showCompanies();
+        }else{
+          if(d.account.code==='ACCOUNT_INFO_LOGIN_REQUIRED')requireLogin();
+          for(const status of relatedStatus)status.textContent='本人情報を確認してから更新してください。';
+        }
+        n.status.textContent=messages[d.account.code];finish();
+      }).catch(error=>fail(error?.code==='LINE_VERIFY_REJECTED'));
+      return true;
+    }
     function load(){
       if(pending||stopped||loginRequired||loginPending)return;if(options.loadRelated!==false){common?.load();company?.load();}clear();
       if(global!==global.top||!crypto.subtle){n.status.textContent='安全な通信を開始できません。';return;}
@@ -87,13 +133,13 @@
     }
     n.check.addEventListener('click',load);
     global.addEventListener('message',async event=>{
-      const r=pending;if(!r||!related(event.source,n.frame.contentWindow)||!(event.origin==='null'||event.origin==='https://script.google.com'||event.origin==='https://script.googleusercontent.com'||/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(event.origin)))return;
+      const r=pending;if(!r||r.profile||!related(event.source,n.frame.contentWindow)||!(event.origin==='null'||event.origin==='https://script.google.com'||event.origin==='https://script.googleusercontent.com'||/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(event.origin)))return;
       let valid=false;try{valid=await verify(event.data,r);}catch(_e){}if(!valid||pending!==r)return;
       const d=event.data;if(d.code==='ACCOUNT_INFO_READY'){const info=parseInfo(d.info);if(!info)return;common?.setAccount(info.tlhAccountId);company?.setAccount(info.tlhAccountId);render(n.fields,info);n.result.hidden=false;}
       else clear();if(d.code==='ACCOUNT_INFO_LOGIN_REQUIRED')requireLogin();n.status.textContent=messages[d.code];finish();
     });
     global.addEventListener('pagehide',()=>{stopped=true;clear();finish();n.status.textContent='情報を消去しました。再確認する場合はページを開き直してください。';});clear();controls();
-    return Object.freeze({load});
+    return Object.freeze({load,loadProfile});
   }
   async function bootstrap(){
     const status=document.getElementById('account-info-status');let departed=false;

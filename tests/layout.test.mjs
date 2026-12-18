@@ -12,7 +12,7 @@ import { webcrypto, createHmac } from 'node:crypto';
 
 const html = fs.readFileSync(new URL('../software/worktime/index.html', import.meta.url), 'utf8');
 const layout = fs.readFileSync(new URL('../workforce/layout.js', import.meta.url), 'utf8');
-async function harness({ loggedIn = true, proof = 'fake.jwt.proof', inClient = true, initFailure = false, loginFailure = false, initGate = null } = {}) {
+async function harness({ loggedIn = true, proof = 'fake.jwt.proof', inClient = true, initFailure = false, loginFailure = false, initGate = null, legacyMore = false } = {}) {
   const loginCalls=[];let reloads=0, initCalls=0;
   const nodes = new Map(), panes = [], handlers = {}, sent = [], wire = [], timers = new Map(); let timer = 0, focused = '';
   const observers=new Set();class Observer{constructor(fn){this.fn=fn;}observe(n){this.node=n;observers.add(this);}disconnect(){observers.delete(this);}}
@@ -52,6 +52,11 @@ async function harness({ loggedIn = true, proof = 'fake.jwt.proof', inClient = t
     if(src){const localPath=src.startsWith('/')?'..'+src:'../workforce/'+src;
       vm.runInNewContext(fs.readFileSync(new URL(localPath, import.meta.url), 'utf8'), context);}
     else vm.runInNewContext(match[2],context);
+    // Older home transport in the browser cache: retain the three individual readers.
+    if(legacyMore&&src?.includes('home-read.js')){
+      const old=context.TlhHomeRead;
+      context.TlhHomeRead={init(opts){const {profile,...rest}=old.init(opts);return rest;}};
+    }
     await Promise.resolve();
   }
   await new Promise(resolve => setImmediate(resolve));
@@ -78,6 +83,27 @@ async function harness({ loggedIn = true, proof = 'fake.jwt.proof', inClient = t
       for(const fn of handlers.message)await fn({origin:'null',source:node('home-read-frame').contentWindow,data});
       // Await the actual WebCrypto completion, not a machine-speed-dependent number of event-loop turns.
       const deadline=Date.now()+2000;while(['admin-access-status','punch-status','journal-status'].some(id=>node(id).getAttribute('aria-busy')==='true')){assert.ok(Date.now()<deadline,'startup child verification did not settle');await new Promise(resolve=>setTimeout(resolve,1));}
+      await new Promise(resolve=>setImmediate(resolve));
+    },
+    async replyProfile(mode='success'){
+      const batch=wire.findLast(r=>r.action==='bridgeReadHomeV1'),[r]=JSON.parse(batch.requests);
+      assert.equal(r.action,'bridgeReadMyProfileV1');
+      const sign=(value,key)=>({...value,mac:createHmac('sha256',key).update(Object.values(value).join('\n')).digest('hex')});
+      const account=sign({type:'TLH_BRIDGE_ACCOUNT_INFO',nonce:r.nonce,action:'bridgeGetAccountInfo',code:'ACCOUNT_INFO_READY',info:JSON.stringify(sampleAccountInfo())},r.responseKey);
+      const common=sign({type:'TLH_COMMON_AFFILIATION_V1',phase:'READ_SELF',nonce:r.commonNonce,
+        code:mode==='unavailable'?'COMMON_AFFILIATION_NOT_READY':'COMMON_AFFILIATION_READY',
+        data:mode==='unavailable'?'':JSON.stringify({version:1,account:{accountId:'usr_fixture',status:'ACTIVE',linkedProviders:['LINE']},memberships:[],readAtUtc:'2026-12-01T00:00:00.000Z',authorityRevision:'a'.repeat(64)})},r.commonKey);
+      const company=sign({type:'TLH_COMPANY_EMPLOYMENT_V1',phase:'READ_COMPANIES',organizationId:'',nonce:r.companyNonce,code:'COMPANY_EMPLOYMENT_COMPANIES_READY',
+        data:JSON.stringify({version:1,accountId:mode==='other'?'usr_else':'usr_fixture',companies:[{organizationId:'orgA',name:'架空会社'}]})},r.companyKey);
+      if(mode==='corrupt')common.mac='0'.repeat(64);
+      const data=sign({type:'TLH_BRIDGE_READ_HOME_V1',nonce:batch.nonce,action:batch.action,
+        code:mode==='login'?'LINE_VERIFY_REJECTED':'READ_HOME_READY',
+        replies:JSON.stringify([{action:r.action,nonce:r.nonce,account,common,company}])},batch.responseKey);
+      for(const fn of handlers.message)await fn({origin:'null',source:node('home-read-frame').contentWindow,data});
+      const limit=Date.now()+2000;
+      while(node('account-info-status').getAttribute('aria-busy')==='true'){
+        assert.ok(Date.now()<limit,'profile failed to settle');await new Promise(resolve=>setTimeout(resolve,1));
+      }
       await new Promise(resolve=>setImmediate(resolve));
     },
     async replyAccount(code='ACCOUNT_INFO_READY'){
@@ -120,8 +146,43 @@ test('the actual notification and a single record batch use distinct requests be
  assert.equal(JSON.parse(h.wire[2].requests).length,2);
  assert.equal(h.node('admin-overview-status').getAttribute('aria-busy'),'true');
 });
-test('More sends one real form at a time, continues after timeout and refreshes only the chosen section',async()=>{
+test('More first view submits one scoped request, tab return submits none, manual updates stay separate',async()=>{
  const h=await harness();h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');
+ assert.deepEqual(h.wire.map(r=>r.action),['bridgeReadHomeV1','bridgeReadHomeV1']);
+ const p=h.wire[1];assert.ok(p.organizationId&&p.workplaceId);assert.equal(JSON.parse(p.requests).length,1);
+ await h.replyProfile();
+ assert.equal(h.node('account-info-result').hidden,false);
+ assert.match(h.node('account-info-fields').children.map(n=>n.textContent).join(' '),/INFO001/);
+ assert.ok(h.node('common-self-result').children.length);
+ assert.equal(h.node('company-self-company').disabled,false);
+ h.click('employee-tab');h.click('more-tab');await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.wire.length,2);h.userClick('account-info-check');await h.replyAccount();
+ assert.equal(h.wire.length,3);assert.equal(h.wire.at(-1).action,'bridgeGetAccountInfo');
+ h.node('company-self-company').value='orgA';h.node('company-self-company').events.change();
+ assert.equal(h.wire.at(-1).phase,'READ_SELF');assert.equal(h.wire.at(-1).organizationId,'orgA');
+});
+for(const mode of ['corrupt','other','login','proof','leave','timeout','unavailable'])test('More signed batch handles '+mode,async()=>{
+ const h=await harness();h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');
+ if(mode==='proof')h.context.liff.getIDToken=()=> 'changed.jwt.proof';
+ if(mode==='leave')h.depart();
+ if(mode==='timeout')for(const fn of [...h.timers.values()])fn();
+ await h.replyProfile(mode);
+ assert.equal(h.node('manager-tab').disabled,true);
+ assert.equal(h.node('account-info-result').hidden,mode!=='unavailable');
+ assert.equal(h.node('company-self-company').disabled,mode!=='unavailable');
+ assert.equal(h.node('common-self-result').children.length,0);
+ if(mode==='login')assert.equal(h.node('account-info-login').hidden,false);
+ assert.equal(h.wire.length,2);
+});
+test('More repeated update taps wait for the batch once and only refresh the requested field',async()=>{
+ const h=await harness();h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');
+ for(let i=0;i<10;i++)h.userClick('common-self-check');
+ assert.equal(h.wire.length,2);await h.replyProfile();
+ assert.deepEqual(h.wire.slice(2).map(r=>r.action),['bridgeCommonAffiliationV1']);
+});
+
+test('Older transport: More sends one real form at a time, continues after timeout and refreshes only the chosen section',async()=>{
+ const h=await harness({legacyMore:true});h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');
  const actions=()=>h.wire.slice(1).map(r=>r.action);
  const expected=['bridgeGetAccountInfo','bridgeCommonAffiliationV1','bridgeCompanyEmploymentV1'];
  assert.deepEqual(actions(),expected.slice(0,1));
@@ -135,8 +196,8 @@ test('More sends one real form at a time, continues after timeout and refreshes 
  assert.deepEqual(actions(),[...expected,expected[0]]);
 });
 
-test('More queues repeated taps once even while a different manual refresh is pending',async()=>{
- const h=await harness();h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');
+test('Older transport: More queues repeated taps once even while a different manual refresh is pending',async()=>{
+ const h=await harness({legacyMore:true});h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');
  const tick=()=>new Promise(resolve=>setImmediate(resolve));
  const expire=async()=>{[...h.timers.values()].find(fn=>fn.ms===30000)();await tick();};
  for(let i=0;i<10;i++)h.userClick('company-self-check');
@@ -148,8 +209,8 @@ test('More queues repeated taps once even while a different manual refresh is pe
  assert.equal(h.wire.length,5);await expire();await h.replyAccount();
  assert.deepEqual(h.wire.slice(4).map(r=>r.action),['bridgeCommonAffiliationV1','bridgeGetAccountInfo']);
 });
-test('More tab loads own account inline once, reuses its result on return, and refreshes only by request',async()=>{
- const h=await harness();assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,0);
+test('Older transport: More tab loads own account inline once, reuses its result on return, and refreshes only by request',async()=>{
+ const h=await harness({legacyMore:true});assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,0);
  h.click('more-tab');await h.replyAccess();
  assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,1);assert.equal(h.node('account-info-status').attributes['aria-busy'],'true');
  h.click('account-info-check');assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,1);
@@ -161,8 +222,8 @@ test('More tab loads own account inline once, reuses its result on return, and r
  assert.equal(h.node('account-info-result').hidden,true);assert.equal(h.node('account-info-fields').children.length,0);
 });
 
-test('More tab account failure offers a manual refresh without retry loops or enabling management',async()=>{
- const h=await harness();h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');await h.replyAccount('ACCOUNT_INFO_UNAVAILABLE');
+test('Older transport: More tab account failure offers a manual refresh without retry loops or enabling management',async()=>{
+ const h=await harness({legacyMore:true});h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');await h.replyAccount('ACCOUNT_INFO_UNAVAILABLE');
  assert.equal(h.node('account-info-result').hidden,true);assert.equal(h.node('account-info-check').disabled,false);assert.equal(h.node('manager-tab').disabled,true);
  h.click('employee-tab');h.click('more-tab');await new Promise(resolve=>setImmediate(resolve));assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,1);
 });

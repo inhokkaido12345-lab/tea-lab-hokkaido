@@ -1,6 +1,6 @@
 /**
  * ホーム専用の読取通信。同期的に要求された固定READを、1回のPOSTと専用iframeへまとめる。
- * 概念: request coalescing（要求の合流）。保存・管理対象の読取は固定5actionの許可表に入れない。
+ * 概念: request coalescing（要求の合流）。既存5種と「その他」専用1組は混載しない。
  * 子要求のnonce/鍵/HMACを残し、既存controllerでも署名とDTOを検査してから表示する。
  * 削除影響: 新ホームの読取は失敗扱い。旧単独ページの通信と保存済みの台帳は維持される。
  * 魔改造: BridgeReadHome/API契約・拒否/遅延/離脱試験を同時変更。通信を減らすための認可省略は禁止。
@@ -31,8 +31,8 @@
       // Different proofs or duplicate actions are separate requests, never silently merged.
       while(queue.length){
         const first=queue.shift(),children=[first];
-        for(let i=0;i<queue.length&&children.length<5;){const child=queue[i];
-          if(child.input.idToken===first.input.idToken&&!children.some(c=>c.input.action===child.input.action)){children.push(child);queue.splice(i,1);}else i++;
+        for(let i=0;!first.profile&&i<queue.length&&children.length<5;){const child=queue[i];
+          if(!child.profile&&child.input.idToken===first.input.idToken&&!children.some(c=>c.input.action===child.input.action)){children.push(child);queue.splice(i,1);}else i++;
         }
         for(const child of children)clearTimeout(child.timer);
         const batch={nonce:random(16),responseKey:random(32),children,
@@ -91,13 +91,25 @@
       for(const batch of [...pending])if(batch.children.some(c=>c.input.nonce===nonce))fail(batch);
     }
     global.addEventListener('pagehide',()=>{stopped=true;for(const batch of [...pending])fail(batch);for(const child of queue.splice(0)){clearTimeout(child.timer);child.reject(Error('READ_HOME_UNAVAILABLE'));}});
-    return Object.freeze({request(input){return new Promise((resolve,reject)=>{
+    // 「その他」は初回専用。3件の鍵と宛先を毎回生成し、既存の外署名検査後も各画面で内署名を確認する。
+    // 任意の子要求を渡せる入口を作らない。会社選択は対象外。キャンセル・期限は既存キューと共通。
+    function profile(idToken){
+      const input={action:'bridgeReadMyProfileV1',nonce:random(16),responseKey:random(32),
+        commonNonce:random(16),commonKey:random(32),companyNonce:random(16),companyKey:random(32)};
+      return {input,reply:enqueue({...input,idToken},true)};
+    }
+    function request(input){
       const journal=input?.action==='bridgeGetAttendanceJournalV2',fields=journal?['action','nonce','responseKey','idToken','mode','month','employeeCode']:['action','nonce','responseKey','idToken'];
-      if(stopped||!input||!actions.includes(input.action)||Object.keys(input).sort().join(',')!==fields.sort().join(',')||journal&&(input.mode!=='self'||input.employeeCode!=='')){reject(Error('READ_HOME_INVALID'));return;}
-      const child={input:{...input},resolve,reject,deadline:Date.now()+30000};
+      if(!input||!actions.includes(input.action)||Object.keys(input).sort().join(',')!==fields.sort().join(',')||journal&&(input.mode!=='self'||input.employeeCode!==''))return Promise.reject(Error('READ_HOME_INVALID'));
+      return enqueue(input,false);
+    }
+    function enqueue(input,profile){return new Promise((resolve,reject)=>{
+      if(stopped){reject(Error('READ_HOME_INVALID'));return;}
+      const child={input:{...input},profile,resolve,reject,deadline:Date.now()+30000};
       child.timer=setTimeout(()=>{const i=queue.indexOf(child);if(i>=0){queue.splice(i,1);reject(Error('READ_HOME_UNAVAILABLE'));}},30000);
       queue.push(child);schedule();
-    });},cancel});
+    });}
+    return Object.freeze({request,profile,cancel});
   }
   global.TlhHomeRead=Object.freeze({init});
 })(window);

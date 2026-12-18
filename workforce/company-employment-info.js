@@ -31,6 +31,19 @@
   function stopRequest(){if(pending)clearTimeout(pending.timer);pending=null;n.status.setAttribute('aria-busy','false');}
   function resetCompanies(){companies=[];accountId=null;n.company.replaceChildren();const option=document.createElement('option');option.value='';option.textContent='会社を選択';n.company.appendChild(option);n.company.value='';n.company.disabled=true;}
   function setAccount(id){expected=id;if(accountId&&id!==accountId||shown&&id!==shown){stopRequest();clear();resetCompanies();n.status.textContent='本人情報が一致しません。LINE本人確認をやり直してください。';}}
+  function renderCompanies(v,code){
+   accountId=v.accountId;companies=v.companies;
+   for(const c of companies){const option=document.createElement('option');option.value=c.organizationId;option.textContent=c.name;n.company.appendChild(option);}
+   n.company.disabled=companies.length===0;n.status.textContent=companies.length?messages[code]:'有効な会社所属はまだありません。';
+  }
+  // 初回は会社一覧だけ。会社選択は従来の単独照会を通し、最新の所属を再確認する。
+  async function prepareInitial(d,r,id){
+   if(!await verify(d,{...r,phase:'READ_COMPANIES',organizationId:''})||d.code==='COMPANY_EMPLOYMENT_READY')throw Error('COMPANY_SIGNATURE');
+   const value=d.code==='COMPANY_EMPLOYMENT_COMPANIES_READY'?parse(d.data,'READ_COMPANIES'):null;
+   if(d.code==='COMPANY_EMPLOYMENT_COMPANIES_READY'&&(!value||value.accountId!==id))throw Error('COMPANY_ACCOUNT');
+   return ()=>{if(stopped||pending||expected!==id)return;
+    clear();resetCompanies();if(value)renderCompanies(value,d.code);else n.status.textContent=messages[d.code];};
+  }
   function send(phase,organizationId){if(stopped||global!==global.top||!crypto.subtle)return;stopRequest();clear();let proof;try{proof=options.liff.getIDToken();}catch{}if(!proof){resetCompanies();n.status.textContent=messages.COMMON_AUTH_REQUIRED;return;}
    const r={phase,organizationId,nonce:random(16),responseKey:random(32),proof};pending=r;n.status.setAttribute('aria-busy','true');n.status.textContent='選択した本人情報を確認しています…';
    r.timer=setTimeout(()=>{if(pending!==r)return;stopRequest();clear();n.status.textContent='応答を確認できません。雇用なしとは判定しません。';},30000);
@@ -46,7 +59,7 @@
    const d=e.data,ready=r.phase==='READ_COMPANIES'?'COMPANY_EMPLOYMENT_COMPANIES_READY':'COMPANY_EMPLOYMENT_READY';
    if(d.code===ready){const v=parse(d.data,r.phase);if(!v)return;
     if(expected&&v.accountId!==expected||r.phase==='READ_SELF'&&(v.accountId!==accountId||v.organizationId!==r.organizationId||n.company.value!==r.organizationId)){stopRequest();clear();resetCompanies();n.status.textContent='本人または会社が一致しないため表示しません。';return;}
-    if(r.phase==='READ_COMPANIES'){accountId=v.accountId;companies=v.companies;for(const c of companies){const option=document.createElement('option');option.value=c.organizationId;option.textContent=c.name;n.company.appendChild(option);}n.company.disabled=companies.length===0;n.status.textContent=companies.length?messages[d.code]:'有効な会社所属はまだありません。';}
+    if(r.phase==='READ_COMPANIES')renderCompanies(v,d.code);
     else{clear();shown=v.accountId;const heading=document.createElement('p');heading.textContent=companies.find(c=>c.organizationId===v.organizationId).name;n.result.appendChild(heading);
      if(v.employee===null){const p=document.createElement('p');p.textContent='この会社での雇用登録はありません。会社所属や運営権限とは別の情報です。';n.result.appendChild(p);}
      else{const dl=document.createElement('dl'),e=v.employee;for(const [label,value]of [['社員番号',e.employeeCode],['氏名',e.name],['雇用登録状態',{ACTIVE:'有効',INVITED:'招待中',INACTIVE:'停止'}[e.status]],['入社日',e.hireDate||'未登録'],['退職日',e.terminationDate||'未登録']]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=value;dl.appendChild(dt);dl.appendChild(dd);}n.result.appendChild(dl);}n.status.textContent=messages[d.code];}
@@ -55,7 +68,7 @@
    if(['COMPANY_EMPLOYMENT_COMPANIES_READY','COMPANY_EMPLOYMENT_READY'].includes(d.code))return;
    stopRequest();clear();n.status.textContent=messages[d.code];
   });
-  global.addEventListener('pagehide',()=>{stopped=true;stopRequest();clear();resetCompanies();expected=null;n.check.disabled=true;n.status.textContent='会社別本人情報を消去しました。';});resetCompanies();return Object.freeze({load,setAccount});
+  global.addEventListener('pagehide',()=>{stopped=true;stopRequest();clear();resetCompanies();expected=null;n.check.disabled=true;n.status.textContent='会社別本人情報を消去しました。';});resetCompanies();return Object.freeze({load,setAccount,prepareInitial});
  }
  global.TlhCompanyEmploymentInfo=Object.freeze({init,parse,verify});
 })(window);
