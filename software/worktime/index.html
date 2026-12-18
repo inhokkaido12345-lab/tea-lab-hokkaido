@@ -290,6 +290,7 @@
 </details></div>
 <div id="more-tools-panel" data-workforce-pane="more" role="tabpanel" aria-labelledby="more-tab" hidden>    <details class="diagnostics">
       <summary>接続診断・開発用の試験</summary><p class="tool-intro">接続の確認や開発時の試験に使う補助機能です。普段の打刻・勤務記録の確認には使いません。</p>
+      <p class="footnote" id="startup-read-diagnostic" hidden></p>
 
     <!-- D13単独照会は診断に保持。通常はD14の署名付き準備結果を勤務状態・打刻欄で読む。 -->
     <section id="work-state-section" class="staff-section" hidden>
@@ -455,7 +456,7 @@
     })();
   </script>
   <script src="/workforce/current-workplace.js?v=20261105-store2"></script>
-  <script src="/workforce/home-read.js?v=20261108-batch1"></script>
+  <script src="/workforce/home-read.js?v=20261218-start1"></script>
   <script src="/workforce/demo-invitation.js?v=20261105-store1"></script>
   <script src="/workforce/staff-enrollment.js?v=20261110-guidance1"></script>
   <script src="/workforce/admin-overview.js?v=20261105-timing1"></script>
@@ -505,7 +506,8 @@
       'https://script.google.com/macros/s/AKfycbz12iRGRd1FSnmYLmfYR7ZhxNvt37LM7dXjKIqnVIaJ_Bw0B6N_YZIYIVxabp92E7PG7w/exec';
     const BRIDGE_TIMEOUT_MS = 15000;
     // 独立controller。古い診断のnull-origin/nonceだけの受信を再利用しない。
-    const homeReads=TlhHomeRead.init({gasUrl:GAS_URL,frame:document.getElementById('home-read-frame')});
+    const homeReads=TlhHomeRead.init({gasUrl:GAS_URL,frame:document.getElementById('home-read-frame'),
+      diagnostic:document.getElementById('startup-read-diagnostic')});
     const autoReads=TlhAutoRead.init({startAccess:()=>adminAccess.start()});
     // 外部ブラウザ/PWAの未ログインだけに入口を出す。自動redirectや独自の認証URLを作らない。
     // 削除すると初回PWA起動時にログインへ進めなくなる。復帰後は同じstart()/最新GAS認可を通す。

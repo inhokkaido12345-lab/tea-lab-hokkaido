@@ -13,6 +13,17 @@
   function related(source,frame){try{for(let i=0;source&&i<8;i++){if(source===frame)return true;const parent=source.parent;if(!parent||parent===source)return false;source=parent;}}catch(_e){}return false;}
   function init(options){
     let stopped=false,scheduled=false;const queue=[],pending=new Set();
+    // 起動時の管理者確認を含む通信だけ。認可の可否や個別の打刻結果を表すものではない。
+    // 固定文と経過時間だけを閉じた診断欄に表示。再読込で消え、外部送信・保存はしない。
+    // 表示が壊れても受付可否・待機期限・再送を変えない。未署名のエラー本文は表示禁止。
+    function report(batch,stage){
+      if(!batch.startup||stopped||!options.diagnostic)return;
+      try{
+        const elapsed=Math.max(0,Date.now()-batch.started);
+        options.diagnostic.textContent='起動時の一括読取り（'+elapsed+'ミリ秒）　'+stage;
+        options.diagnostic.hidden=false;
+      }catch(_e){}
+    }
     function schedule(){if(!stopped&&!scheduled&&queue.length){scheduled=true;Promise.resolve().then(flush);}}
     function fail(batch,code='READ_HOME_UNAVAILABLE'){if(!pending.delete(batch))return;clearTimeout(batch.timer);for(const child of batch.children)child.reject(Object.assign(Error(code),{code}));schedule();}
     function flush(){
@@ -24,32 +35,51 @@
           if(child.input.idToken===first.input.idToken&&!children.some(c=>c.input.action===child.input.action)){children.push(child);queue.splice(i,1);}else i++;
         }
         for(const child of children)clearTimeout(child.timer);
-        const batch={nonce:random(16),responseKey:random(32),children};pending.add(batch);
+        const batch={nonce:random(16),responseKey:random(32),children,
+          startup:children.some(c=>c.input.action==='bridgeCheckStaffEnrollment'),
+          started:Date.now(),stage:'対応する応答を受信できませんでした。'};
+        pending.add(batch);
         // One navigation per iframe. Queued reads retain their original deadline, not a new 30s.
-        batch.timer=setTimeout(()=>fail(batch),Math.max(0,Math.min(...children.map(c=>c.deadline))-Date.now()));
+        batch.timer=setTimeout(()=>{
+          if(!pending.has(batch))return;
+          report(batch,'時間切れ。'+batch.stage+'　通信状況を確認して画面を開き直してください。');
+          fail(batch);
+        },Math.max(0,Math.min(...children.map(c=>c.deadline))-Date.now()));
         const form=document.createElement('form');form.method='POST';form.action=options.gasUrl;form.target=options.frame.name||'tlhHomeReadFrame';form.hidden=true;
         const requests=children.map(c=>{const {idToken,...input}=c.input;return input;});
         for(const [name,value]of Object.entries({action:ACTION,nonce:batch.nonce,responseKey:batch.responseKey,idToken:first.input.idToken,requests:JSON.stringify(requests)})){
           const input=document.createElement('input');input.type='hidden';input.name=name;input.value=value;form.appendChild(input);
         }
         document.body.appendChild(form);
-        try{if(global.TlhCurrentWorkplace)global.TlhCurrentWorkplace.submit(form);else form.submit();}catch(_e){fail(batch);}finally{form.remove();}
+        try{if(global.TlhCurrentWorkplace)global.TlhCurrentWorkplace.submit(form);else form.submit();}
+        catch(_e){report(batch,'送信できませんでした。店舗と接続を確認してください。');fail(batch);}
+        finally{form.remove();}
         return; // A second POST would cancel the first navigation in the shared iframe.
       }
     }
     async function receive(event){
       if(stopped||!related(event.source,options.frame.contentWindow)||!(event.origin==='null'||event.origin==='https://script.google.com'||event.origin==='https://script.googleusercontent.com'||/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(event.origin)))return;
       const d=event.data,batch=[...pending].find(b=>b.nonce===d?.nonce);
-      if(!batch||!d||Object.keys(d).sort().join(',')!=='action,code,mac,nonce,replies,type'||d.type!==TYPE||d.action!==ACTION||
+      if(!batch)return;
+      batch.stage='応答形式を確認できませんでした。';
+      if(!d||Object.keys(d).sort().join(',')!=='action,code,mac,nonce,replies,type'||d.type!==TYPE||d.action!==ACTION||
         !['READ_HOME_READY','READ_HOME_BUSY','READ_HOME_UNAVAILABLE','INVALID_REQUEST','LINE_VERIFY_REJECTED'].includes(d.code)||
         typeof d.replies!=='string'||d.replies.length>512000||typeof d.mac!=='string'||!/^[a-f0-9]{64}$/.test(d.mac))return;
       try{
+        batch.stage='応答の署名を確認できませんでした。';
         const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(batch.responseKey),{name:'HMAC',hash:'SHA-256'},false,['verify']);
         if(!await crypto.subtle.verify('HMAC',key,Uint8Array.from(d.mac.match(/../g),b=>parseInt(b,16)),enc.encode([TYPE,d.nonce,ACTION,d.code,d.replies].join('\n')))||stopped||!pending.has(batch))return;
-        if(d.code!=='READ_HOME_READY'){fail(batch,d.code);return;}
+        if(d.code!=='READ_HOME_READY'){
+          report(batch,({READ_HOME_BUSY:'別の処理が進行中です。少し待って開き直してください。',
+            LINE_VERIFY_REJECTED:'ログインを再確認してください。',INVALID_REQUEST:'要求形式エラー。最新版を開き直してください。',
+            READ_HOME_UNAVAILABLE:'サーバーで一括読取りが完了しませんでした。'})[d.code]);
+          fail(batch,d.code);return;
+        }
+        batch.stage='個別の応答を照合できませんでした。';
         const replies=JSON.parse(d.replies);
         if(!Array.isArray(replies)||replies.length!==batch.children.length||batch.children.some((c,i)=>replies[i]?.nonce!==c.input.nonce||replies[i]?.action!==c.input.action))return;
         pending.delete(batch);clearTimeout(batch.timer);
+        report(batch,'一括応答の署名と宛先を確認しました。各項目の結果はそれぞれの画面で確認してください。');
         batch.children.forEach((c,i)=>c.resolve(replies[i]));
         schedule();
       }catch(_e){/* Unverified replies never reach controllers. Their timeout stays active. */}
