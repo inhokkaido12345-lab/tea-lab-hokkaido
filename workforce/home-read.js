@@ -43,7 +43,7 @@
         batch.timer=setTimeout(()=>{
           if(!pending.has(batch))return;
           report(batch,'時間切れ。'+batch.stage+'　通信状況を確認して画面を開き直してください。');
-          fail(batch);
+          fail(batch,first.profile?'PROFILE_TIMEOUT':'READ_HOME_UNAVAILABLE');
         },Math.max(0,Math.min(...children.map(c=>c.deadline))-Date.now()));
         const form=document.createElement('form');form.method='POST';form.action=options.gasUrl;form.target=options.frame.name||'tlhHomeReadFrame';form.hidden=true;
         const requests=children.map(c=>{const {idToken,...input}=c.input;return input;});
@@ -52,23 +52,37 @@
         }
         document.body.appendChild(form);
         try{if(global.TlhCurrentWorkplace)global.TlhCurrentWorkplace.submit(form);else form.submit();}
-        catch(_e){report(batch,'送信できませんでした。店舗と接続を確認してください。');fail(batch);}
+        catch(_e){report(batch,'送信できませんでした。店舗と接続を確認してください。');fail(batch,first.profile?'PROFILE_SEND':'READ_HOME_UNAVAILABLE');}
         finally{form.remove();}
         return; // A second POST would cancel the first navigation in the shared iframe.
       }
+    }
+    async function validMac(batch,d,fields){
+      const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(batch.responseKey),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+      return crypto.subtle.verify('HMAC',key,Uint8Array.from(d.mac.match(/../g),b=>parseInt(b,16)),enc.encode(fields.join('\n')));
     }
     async function receive(event){
       if(stopped||!related(event.source,options.frame.contentWindow)||!(event.origin==='null'||event.origin==='https://script.google.com'||event.origin==='https://script.googleusercontent.com'||/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(event.origin)))return;
       const d=event.data,batch=[...pending].find(b=>b.nonce===d?.nonce);
       if(!batch)return;
+      // 店舗拒否は通常の一括返信と署名対象が異なる。店舗拒否も署名・送信元・宛先が
+      // すべて一致したときだけ確定。偽造や遅延は本来の応答を妨げず期限まで待つ。
+      if(batch.children[0].profile&&d.type==='TLH_CURRENT_WORKPLACE_ERROR'){
+        if(d.code!=='CURRENT_WORKPLACE_UNAVAILABLE'||d.action!==ACTION||
+           Object.keys(d).sort().join(',')!=='action,code,mac,nonce,type'||
+           typeof d.mac!=='string'||!/^[a-f0-9]{64}$/.test(d.mac))return;
+        try{
+          if(await validMac(batch,d,[d.type,d.action,d.nonce,d.code])&&!stopped)fail(batch,d.code);
+        }catch(_e){/* 信頼できないため何も表示しない。 */}
+        return;
+      }
       batch.stage='応答形式を確認できませんでした。';
       if(!d||Object.keys(d).sort().join(',')!=='action,code,mac,nonce,replies,type'||d.type!==TYPE||d.action!==ACTION||
         !['READ_HOME_READY','READ_HOME_BUSY','READ_HOME_UNAVAILABLE','INVALID_REQUEST','LINE_VERIFY_REJECTED'].includes(d.code)||
         typeof d.replies!=='string'||d.replies.length>512000||typeof d.mac!=='string'||!/^[a-f0-9]{64}$/.test(d.mac))return;
       try{
         batch.stage='応答の署名を確認できませんでした。';
-        const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(batch.responseKey),{name:'HMAC',hash:'SHA-256'},false,['verify']);
-        if(!await crypto.subtle.verify('HMAC',key,Uint8Array.from(d.mac.match(/../g),b=>parseInt(b,16)),enc.encode([TYPE,d.nonce,ACTION,d.code,d.replies].join('\n')))||stopped||!pending.has(batch))return;
+        if(!await validMac(batch,d,[TYPE,d.nonce,ACTION,d.code,d.replies])||stopped||!pending.has(batch))return;
         if(d.code!=='READ_HOME_READY'){
           report(batch,({READ_HOME_BUSY:'別の処理が進行中です。少し待って開き直してください。',
             LINE_VERIFY_REJECTED:'ログインを再確認してください。',INVALID_REQUEST:'要求形式エラー。最新版を開き直してください。',

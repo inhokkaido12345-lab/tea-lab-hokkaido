@@ -86,3 +86,13 @@ test('later records do not replace the startup evidence',async()=>{
  await h.deliver(h.response(h.sent[1],'READ_HOME_BUSY'));await assert.rejects(record,/READ_HOME_BUSY/);
  assert.equal(out.textContent,first);
 });
+
+test('More only accepts the signed store refusal from the corresponding frame without waiting 30 seconds',async()=>{
+ const h=setup(),batch=h.api.profile('abc.jwt.proof');await tick();
+ const p=h.sent[0],d={type:'TLH_CURRENT_WORKPLACE_ERROR',action:p.action,nonce:p.nonce,code:'CURRENT_WORKPLACE_UNAVAILABLE'};
+ d.mac=createHmac('sha256',p.responseKey).update(Object.values(d).join('\n')).digest('hex');
+ const rejected=assert.rejects(batch.reply,e=>e.code==='CURRENT_WORKPLACE_UNAVAILABLE');
+ await h.deliver({...d,mac:'0'.repeat(64)});await h.deliver({...d,extra:true});
+ await h.handlers.message({source:{},origin:'null',data:d});assert.equal(h.timers.size,1);
+ await h.deliver(d);await rejected;assert.equal(h.timers.size,0);assert.equal(h.sent.length,1);
+});
