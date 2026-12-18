@@ -34,7 +34,7 @@ async function harness({ loggedIn = true, proof = 'fake.jwt.proof', inClient = t
     confirm: () => false,
     liff: { init: async () => {initCalls++;if(initFailure)throw Error('fixture init failure');if(initGate)await initGate;}, isLoggedIn: () => loggedIn, isInClient: () => inClient, getIDToken: () => proof,
       login(options){loginCalls.push(JSON.parse(JSON.stringify(options)));if(loginFailure)throw Error('fixture login failure');} },
-    setTimeout(fn) { const id = ++timer; timers.set(id, fn); return id; }, clearTimeout(id) { timers.delete(id); },
+    setTimeout(fn,ms) { const id = ++timer; timers.set(id, Object.assign(()=>{timers.delete(id);fn();},{ms})); return id; }, clearTimeout(id) { timers.delete(id); },
     addEventListener(type, fn) { (handlers[type] ||= []).push(fn); },
     document: { getElementById: node,
       querySelectorAll(selector) { if(selector==='[role="status"], [id$="-status"]')return [...nodes.values()].filter(n=>n.id.endsWith('-status'));if(['[data-approval-badge]','[data-current-workplace]'].includes(selector))return [];assert.equal(selector, '[data-workforce-pane]'); return panes; },
@@ -98,7 +98,10 @@ test('startup makes one POST for role, punch and today; employee denial keeps ma
  for(const id of ['punch-in','punch-out','punch-break-start','punch-break-end'])assert.equal(h.node(id).hidden,true);
 });
 test('admin overview waits for the startup batch; timeout closes management and never retries writes',async()=>{
- const h=await harness();await h.replyAccess();assert.equal(h.wire.length,2);assert.equal(h.wire[1].action,'bridgeGetAdminOverview');
+ const h=await harness();await h.replyAccess();assert.equal(h.wire.length,1);
+ const notices=[...h.timers.values()].filter(fn=>fn.ms===1000);
+ assert.equal(notices.length,1);notices[0]();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(h.wire.length,2);assert.equal(h.wire[1].action,'bridgeGetAdminOverview');
  const failed=await harness();for(const fn of [...failed.timers.values()])fn();await new Promise(resolve=>setImmediate(resolve));
  assert.equal(failed.node('manager-tab').disabled,true);assert.equal(failed.wire.length,1);assert.ok(failed.sent.every(r=>r.action!=='bridgeRecordPunch'));
 });
@@ -149,6 +152,7 @@ test('tabs change only wrapper visibility, not permissions, pending values, comm
   h.click('manager-tab');h.click('manager-employees-choice'); assert.equal(h.node('manager-registration-panel').hidden, false);
   assert.equal(h.node('employee-registration-panel').hidden, true); assert.equal(h.node('staff-admin').hidden, true);
   assert.equal(h.node('staff-issued-code').value, 'fake-private-draft'); assert.equal(h.node('staff-check').disabled, true);
+  await new Promise(resolve=>setImmediate(resolve)); // 管理タブは時計を進めず即時に取得する。
   assert.equal(h.node('staff-status').textContent, '処理中です。'); assert.equal(h.sent.length,4);assert.equal(h.sent[3].action,'bridgeGetAdminOverview');
 });
 test('arrow/Home/End navigation maintains selected tab, focus and tab stop; other keys are untouched', async () => {
@@ -166,6 +170,7 @@ test('four destinations expose only their wrappers and queue lazy reads without 
   h.click('more-tab');assert.equal(h.node('employee-registration-panel').hidden,false);assert.equal(h.node('more-tools-panel').hidden,false);
   assert.equal(h.node('manager-registration-panel').hidden,true);assert.equal(h.node('records-work-panel').hidden,true);
   h.click('manager-tab');assert.equal(h.node('manager-tools-panel').hidden,false);assert.equal(h.node('more-tools-panel').hidden,true);
+  await new Promise(resolve=>setImmediate(resolve));
   assert.equal(h.sent.length,4);assert.equal(h.sent[3].action,'bridgeGetAdminOverview');
 });
 
@@ -175,7 +180,9 @@ test('developer demo also separates manager issue/release from personal invitati
   assert.match(admin,/id="demo-issue"/);assert.match(admin,/id="demo-release"/);assert.doesNotMatch(admin,/id="demo-claim"/);
   const personal=html.slice(html.indexOf('<section id="personal-demo-panel"'),html.indexOf('<section class="card" aria-live="polite">',html.indexOf('<section id="personal-demo-panel"')));
   assert.match(personal,/id="demo-claim"/);assert.doesNotMatch(personal,/id="demo-(?:issue|release)"/);
-  h.click('more-tab');assert.equal(h.node('manager-test-panel').hidden,true);assert.equal(h.node('more-tools-panel').hidden,false);assert.equal(h.sent.length,4);
+  h.click('more-tab');await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(h.node('manager-test-panel').hidden,true);assert.equal(h.node('more-tools-panel').hidden,false);assert.equal(h.sent.length,4);
+  assert.equal(h.sent[3].action,'bridgeGetAdminOverview');
 });
 test('missing login or proof keeps business sections and nav closed, while diagnostics remain accessible', async () => {
   for (const options of [{ loggedIn: false }, { proof: '' }]) {
