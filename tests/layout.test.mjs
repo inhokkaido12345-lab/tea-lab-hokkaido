@@ -97,7 +97,7 @@ async function harness({ loggedIn = true, proof = 'fake.jwt.proof', inClient = t
         data:JSON.stringify({version:1,accountId:mode==='other'?'usr_else':'usr_fixture',companies:[{organizationId:'orgA',name:'架空会社'}]})},r.companyKey);
       if(mode==='corrupt')common.mac='0'.repeat(64);
       const data=sign({type:'TLH_BRIDGE_READ_HOME_V1',nonce:batch.nonce,action:batch.action,
-        code:mode==='login'?'LINE_VERIFY_REJECTED':'READ_HOME_READY',
+        code:mode==='login'?'LINE_VERIFY_REJECTED':mode==='server'?'READ_HOME_UNAVAILABLE':'READ_HOME_READY',
         replies:JSON.stringify([{action:r.action,nonce:r.nonce,account,common,company}])},batch.responseKey);
       for(const fn of handlers.message)await fn({origin:'null',source:node('home-read-frame').contentWindow,data});
       const limit=Date.now()+2000;
@@ -161,7 +161,7 @@ test('More first view submits one scoped request, tab return submits none, manua
  h.node('company-self-company').value='orgA';h.node('company-self-company').events.change();
  assert.equal(h.wire.at(-1).phase,'READ_SELF');assert.equal(h.wire.at(-1).organizationId,'orgA');
 });
-for(const mode of ['corrupt','other','login','proof','leave','timeout','unavailable'])test('More signed batch handles '+mode,async()=>{
+for(const mode of ['corrupt','other','login','proof','leave','timeout','unavailable','server'])test('More signed batch handles '+mode,async()=>{
  const h=await harness();h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');
  if(mode==='proof')h.context.liff.getIDToken=()=> 'changed.jwt.proof';
  if(mode==='leave')h.depart();
@@ -172,6 +172,12 @@ for(const mode of ['corrupt','other','login','proof','leave','timeout','unavaila
  assert.equal(h.node('company-self-company').disabled,mode!=='unavailable');
  assert.equal(h.node('common-self-result').children.length,0);
  if(mode==='login')assert.equal(h.node('account-info-login').hidden,false);
+ const reason={server:/サーバー/,proof:/ログイン情報が変わり/,timeout:/30秒/,corrupt:/共通所属の署名/,other:/会社一覧を照合/}[mode];
+ if(reason){
+  const status=h.node('account-info-status').textContent;
+  assert.match(status,reason);assert.doesNotMatch(status,/usr_|jwt|架空|INFO001/);
+  assert.equal(h.node('account-info-check').disabled,false);
+ }
  assert.equal(h.wire.length,2);
 });
 test('More repeated update taps wait for the batch once and only refresh the requested field',async()=>{

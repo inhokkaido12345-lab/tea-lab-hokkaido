@@ -86,17 +86,36 @@
       const relatedStatus=['common-self-status','company-self-status'].map(id=>document.getElementById(id));
       const r={profile:true};pending=r;clear();controls();
       n.status.textContent='登録情報・所属・会社一覧を確認しています。';
-      const fail=login=>{
+      // 診断は固定文だけ。未署名の本文・例外・識別子は表示も保存もしない。
+      // 署名済みのLINE拒否だけが再ログイン対象。通信失敗では本人操作で個別に再確認する。
+      const reasons={
+        PROFILE_TIMEOUT:'30秒以内に有効な応答を確認できませんでした。',
+        PROFILE_SEND:'送信を開始できませんでした。店舗と通信環境を確認してください。',
+        READ_HOME_BUSY:'他の処理が進行中です。少し待ってください。',
+        READ_HOME_UNAVAILABLE:'サーバーで一括読取りを完了できませんでした。',
+        INVALID_REQUEST:'確認要求の形式が合いません。画面を開き直してください。',
+        CURRENT_WORKPLACE_UNAVAILABLE:'店舗を確認できません。正しい店舗の入口から開き直してください。',
+        PROFILE_PROOF:'ログイン情報が変わりました。画面を開き直してください。',
+        PROFILE_SIGNATURE:'本人情報の署名を確認できませんでした。',
+        COMMON_SIGNATURE:'共通所属の署名を確認できませんでした。',
+        COMPANY_SIGNATURE:'会社一覧の署名を確認できませんでした。',
+        PROFILE_ACCOUNT:'本人情報の形式を確認できませんでした。',
+        COMMON_ACCOUNT:'本人情報と共通所属を照合できませんでした。',
+        COMPANY_ACCOUNT:'本人情報と会社一覧を照合できませんでした。'
+      };
+      const fail=code=>{
+        const login=code==='LINE_VERIFY_REJECTED';
         if(stopped||pending!==r)return;
         clear();if(login)requireLogin();
-        n.status.textContent=login?messages.ACCOUNT_INFO_LOGIN_REQUIRED:'一括取得できませんでした。各項目の更新ボタンで確認してください。';
+        n.status.textContent=login?messages.ACCOUNT_INFO_LOGIN_REQUIRED:
+          (Object.hasOwn(reasons,code)?reasons[code]:'一括取得できませんでした。')+'各項目の更新ボタンで確認してください。';
         for(const status of relatedStatus)status.textContent='未確認です。更新ボタンで確認してください。';
         finish();
       };
       let batch;
-      try{batch=transport.profile(proof);}catch(_e){fail(false);return true;}
+      try{batch=transport.profile(proof);}catch(_e){fail('PROFILE_SEND');return true;}
       const {input,reply}=batch;
-      r.timer=setTimeout(()=>{if(pending===r){transport.cancel(input.nonce);fail(false);}},30000);
+      r.timer=setTimeout(()=>{if(pending===r){transport.cancel(input.nonce);fail('PROFILE_TIMEOUT');}},30000);
       reply.then(async d=>{
         if(stopped||pending!==r)return;
         if(!exact(d,['action','nonce','account','common','company'])||!await verify(d.account,input))throw Error('PROFILE_SIGNATURE');
@@ -108,7 +127,8 @@
           company.prepareInitial(d.company,{nonce:input.companyNonce,responseKey:input.companyKey},id)
         ]);
         if(stopped||pending!==r)return;
-        if(proof!==options.liff.getIDToken()||global.TlhCurrentWorkplace&&!global.TlhCurrentWorkplace.locationMatches())return fail(false);
+        if(proof!==options.liff.getIDToken())return fail('PROFILE_PROOF');
+        if(global.TlhCurrentWorkplace&&!global.TlhCurrentWorkplace.locationMatches())return fail('CURRENT_WORKPLACE_UNAVAILABLE');
         if(info){
           common.setAccount(id);company.setAccount(id);render(n.fields,info);n.result.hidden=false;
           showCommon();showCompanies();
@@ -117,7 +137,7 @@
           for(const status of relatedStatus)status.textContent='本人情報を確認してから更新してください。';
         }
         n.status.textContent=messages[d.account.code];finish();
-      }).catch(error=>fail(error?.code==='LINE_VERIFY_REJECTED'));
+      },error=>fail(error?.code)).catch(error=>fail(Object.hasOwn(reasons,error?.message)?error.message:'PROFILE_INVALID'));
       return true;
     }
     function load(){
