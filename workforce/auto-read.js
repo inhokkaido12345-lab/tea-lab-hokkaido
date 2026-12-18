@@ -20,6 +20,21 @@
     // persisted=trueだけが対象。通常起動/タブ切替はreloadしない。削除すると戻った画面が停止したままになる。
     // 再起動後も自動化は下の読取許可リストだけ。未確認の登録/打刻/訂正は再実行しない。
     global.addEventListener('pageshow',event=>{if(event.persisted&&!restoring){restoring=true;global.location.reload();}});
+    // ホームで初回読取が順番待ちの間に、本人が「更新」を先に終えた場合だけ使う。
+    // 各controllerは署名・内容確認後にだけ hidden を外し、打刻中/失敗時は再び隠す。
+    // 古い表示・別の要素・保存後の読戻しには使わない。値や権限はここに保持しない。
+    // 拡張時は clear/成功表示の契約を検査する。管理・打刻・シフトの版確認は対象外。
+    const panels={account:'account-info-result',daily:'daily-summary-result',monthly:'monthly-work-result'};
+    function watchInitial(keys){
+      if(typeof options.startAccess!=='function')return;
+      const empty=new Map();
+      for(const key of keys){
+        if(!Object.hasOwn(panels,key))continue;
+        const panel=document.getElementById(panels[key]);
+        if(panel?.hidden===true)empty.set(key,panel);
+      }
+      if(empty.size)return key=>empty.get(key)?.hidden===false&&document.getElementById(panels[key])===empty.get(key);
+    }
     async function idle(status){
       if(status.getAttribute('aria-busy')!=='true'||stopped)return;
       await new Promise(resolve=>{release=resolve;observer=new MutationObserver(()=>{if(status.getAttribute('aria-busy')!=='true'||stopped){observer.disconnect();observer=null;release=null;resolve();}});observer.observe(status,{attributes:true,attributeFilter:['aria-busy']});});
@@ -61,7 +76,7 @@
           if(stopped)break;
           for(const entry of entries){
             if(!entry.status||!job.permitted()){seen.delete(entry.key);continue;}
-            if(entry.busy&&!job.refresh)continue;
+            if(!job.refresh&&(entry.busy||job.displayed?.(entry.key)))continue;
             if(entry.key==='access'){options.startAccess?.();continue;}
             if(!entry.button||entry.button.disabled){seen.delete(entry.key);continue;}
             try{entry.button.click();}catch(_e){entry.status.textContent='自動取得を開始できません。更新してください。';}
@@ -74,7 +89,7 @@
         if(!status||!job.permitted()){seen.delete(job.key);continue;}
         const alreadyBusy=status.getAttribute('aria-busy')==='true';await idle(status);if(stopped)break;
         if(!job.permitted()){seen.delete(job.key);continue;}
-        if(!buttonId||alreadyBusy)continue; // 既に手動で取得中ならその結果を使い、重複送信しない。
+        if(!buttonId||alreadyBusy||job.displayed?.(job.key))continue;
         if(!button||button.disabled){seen.delete(job.key);continue;}
         try{button.click();await waitForStartup([status],job.key==='overview'&&job.background);}
         catch(_e){status.textContent='自動取得を開始できません。更新してください。';}
@@ -86,7 +101,10 @@
       const initialShift=key==='schedule'&&firstShift&&!background;
       if(key==='schedule')firstShift=false;
       seen.add(key);
-      queue.push({key,permitted,background:background===true,initialShift});
+      // 相手側で保存→無効化→タブ往復でも、まだ送っていない同じシフト読取は一つ。
+      // 送信開始済みの要求はqueue外。保存後の新しい読取をそこで止めてはいけない。
+      if((key==='schedule'||key==='scheduleManagement')&&queue.some(job=>job.key===key))return;
+      queue.push({key,permitted,background:background===true,initialShift,displayed:watchInitial([key])});
       if(initialShift)startVisibleShift();
       void drain();
     }
@@ -100,7 +118,15 @@
       const allowed=['access','punch','today','daily','monthly'];
       if(stopped||!Array.isArray(keys)||!keys.length||new Set(keys).size!==keys.length||keys.some(key=>!allowed.includes(key))||!permitted())return;
       const selected=keys.filter(key=>refresh||!seen.has(key));if(!selected.length)return;
-      for(const key of selected)seen.add(key);queue.push({keys:selected,permitted,refresh});void drain();
+      for(const key of selected)seen.add(key);
+      const next={keys:selected,permitted,refresh,displayed:refresh?undefined:watchInitial(selected)};
+      // 打刻待ちに「記録」を開いた場合、未送信の初回分を保存確認後の読取で置換する。
+      // 順番を保ち、送信済み・別の組合せ・保存後の確認は置換しない。
+      const index=selected.join(',')==='daily,monthly'
+        ?queue.findIndex(job=>!job.refresh&&job.keys?.join(',')==='daily,monthly'):-1;
+      if(index<0)queue.push(next);
+      else queue[index]=next;
+      void drain();
     }
     global.addEventListener('pagehide',()=>{stopped=true;queue.length=0;observer?.disconnect();observer=null;if(release)release();release=null;});
     return Object.freeze({once,again,together,invalidate(keys){for(const key of keys)if(Object.hasOwn(reads,key))seen.delete(key);}});

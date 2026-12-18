@@ -10,8 +10,69 @@ function harness(home=false){
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
+// 通信待ちの順序を固定する。本人パネルは署名・内容検査を通った時だけ表示される。
+test('manual account success while home is loading does not launch the account controller again',async()=>{
+ const h=harness(true),result=h.n('account-info-result');result.hidden=true;
+ boot(h);await tick();h.api.once('account');
+ h.n('account-info-check').click();result.hidden=false;h.finish('account-info');
+ completeHome(h);await tick();
+ assert.deepEqual(h.sent,['punch-check','journal-check','account-info-check']);
+ h.n('account-info-check').click();assert.equal(h.sent.length,4); // 次の手動更新は送る。
+});
+test('failed manual read, previous display, cleared result and separate pages do not suppress the first read',async()=>{
+ for(const mode of ['failed','already-visible','cleared','standalone']){
+  const h=harness(mode!=='standalone'),result=h.n('account-info-result');
+  result.hidden=mode!=='already-visible';h.api.once('punch');await tick();
+  h.api.once('account');result.hidden=mode==='failed';
+  if(mode==='cleared')result.hidden=true;
+  h.finish('punch');await tick();
+  assert.deepEqual(h.sent,['punch-check','account-info-check'],mode);
+ }
+});
+test('record summaries skip only those completed while the initial group was waiting',async()=>{
+ for(const completed of [[],['daily-summary'],['monthly-work'],['daily-summary','monthly-work']]){
+  const h=harness(true),both=['daily-summary','monthly-work'];
+  for(const id of both)h.n(id+'-result').hidden=true;
+  h.api.once('overview',()=>true,true);await tick();h.api.together(['daily','monthly']);
+  for(const id of completed){h.n(id+'-check').click();h.n(id+'-result').hidden=false;h.finish(id);}
+  h.finish('admin-overview');await tick();
+  assert.deepEqual(h.sent,['admin-overview-check',...completed.map(id=>id+'-check'),
+   ...both.filter(id=>!completed.includes(id)).map(id=>id+'-check')]);
+ }
+});
+test('records opened during a punch get one fresh group after confirmation behind a slow overview',async()=>{
+ const h=harness(true),keys=['daily','monthly'];
+ h.api.once('overview',()=>true,true);await tick();
+ h.api.invalidate(['today',...keys]);h.api.together(keys);
+ h.api.invalidate(['today',...keys]);h.api.together(keys,()=>true,true);
+ h.finish('admin-overview');await tick();
+ h.finish('daily-summary');h.finish('monthly-work');await tick();
+ assert.deepEqual(h.sent,['admin-overview-check','daily-summary-check','monthly-work-check']);
+});
+
 // 実際の自動取得を使い、返信順だけを制御する。GASの処理時間は模擬しない。
 const boot=h=>h.api.together(['access','punch','today']);
+test('post-save reads never rely on a visible panel and a hidden tab loads on return',async()=>{
+ for(const visible of [true,false]){
+  const h=harness(true),keys=['daily','monthly'],ids=['daily-summary','monthly-work'];
+  for(const id of ids)h.n(id+'-result').hidden=true;
+  h.api.once('overview',()=>true,true);await tick();h.api.together(keys,()=>visible,true);
+  for(const id of ids)h.n(id+'-result').hidden=false;
+  h.finish('admin-overview');await tick();
+  if(!visible){assert.equal(h.sent.length,1);h.api.together(keys);await tick();}
+  assert.deepEqual(h.sent,['admin-overview-check','daily-summary-check','monthly-work-check']);
+ }
+});
+test('shift invalidation before dispatch keeps one fresh read, after dispatch it needs a new one',async()=>{
+ for(const [key,id] of [['schedule','schedule'],['scheduleManagement','schedule-management']]){
+  const h=harness(true);h.api.once('account');await tick();
+  h.api.once(key);h.api.invalidate([key]);h.api.once(key);
+  h.finish('account-info');await tick();h.finish(id);await tick();
+  assert.deepEqual(h.sent,['account-info-check',id+'-refresh']);
+  h.api.again(key);await tick();h.api.invalidate([key]);h.api.once(key);
+  h.finish(id);await tick();assert.equal(h.sent.length,4);
+ }
+});
 function completeHome(h){for(const id of ['admin-access','punch','journal'])h.finish(id);}
 for(const order of ['shift-first','home-first'])test('first employee month overlaps startup once and joins before overview: '+order,async()=>{
  const h=harness(true);boot(h);
