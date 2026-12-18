@@ -174,7 +174,7 @@
       <p class="tool-intro"><a class="button secondary" href="/software/worktime/employee-help.html" target="_blank" rel="noopener">従業員向けヘルプ：打刻・訂正申請・初回登録（別画面）</a></p>
       <section class="service-section" aria-labelledby="more-account-heading">
         <h2 id="more-account-heading"><span class="tool-step" aria-hidden="true">01</span>自分のアカウント</h2>
-        <p class="tool-intro">このタブを開くと、社員コード・氏名・ログインの連携方法を自動表示します。</p>
+        <p class="tool-intro">社員コード・氏名・ログインの連携方法、共通所属、会社一覧の順に自動表示します。更新は項目ごとに行えます。</p>
         <!-- 別画面と同じ本人専用controllerを再利用。id/iframe名はaccount-info.jsと同期する。
              削除すると「その他」の本人情報だけが停止。初期取得はloadVisiblePaneのaccountキー。
              氏名等をHTMLへ埋め込まず、署名付き応答をtextContentで表示する。 -->
@@ -467,7 +467,7 @@
   <script src="/workforce/monthly-work-summary.js?v=20261121-today1"></script>
   <script src="/workforce/attendance-journal.js?v=0c34bf4ae707a724"></script>
   <script src="/workforce/shell.js?v=UI2-20261103"></script>
-  <script src="/workforce/auto-read.js?v=20261218-tab-read1"></script>
+  <script src="/workforce/auto-read.js?v=20261218-tab-read2"></script>
   <script src="/workforce/common-affiliation-info.js"></script>
 <script src="/workforce/company-employment-info.js"></script>
   <script src="/workforce/account-info.js?v=7d6055df686923f2"></script>
@@ -508,7 +508,8 @@
     // 独立controller。古い診断のnull-origin/nonceだけの受信を再利用しない。
     const homeReads=TlhHomeRead.init({gasUrl:GAS_URL,frame:document.getElementById('home-read-frame'),
       diagnostic:document.getElementById('startup-read-diagnostic')});
-    const autoReads=TlhAutoRead.init({startAccess:()=>adminAccess.start()});
+    const autoReads=TlhAutoRead.init({startAccess:()=>adminAccess.start(),preferRecords:true,
+      moreVisible:()=>homeReady&&homePane==='more'});
     // 外部ブラウザ/PWAの未ログインだけに入口を出す。自動redirectや独自の認証URLを作らない。
     // 削除すると初回PWA起動時にログインへ進めなくなる。復帰後は同じstart()/最新GAS認可を通す。
     // redirectUriはorigin+pathnameだけ。query/hash/tokenをコピー・保存しない。PWA.md/起動試験と同期。
@@ -538,7 +539,8 @@
       if(name==='schedule'){scheduleWorkspace?.activate();}
       if(name==='manager'&&homeAdminAllowed&&homeManagerCategory==='schedule'){scheduleWorkspace?.activateAdmin();}
       if(name==='records'){autoReads.together(['daily','monthly'],visible);}
-      if(name==='more'){autoReads.once('account',visible);} // 初回だけ本人読取。タブの往復で重複送信しない。
+      // 同じGASロックを取り合わないように本人情報から順に取得。離れた後の未送信分は再訪時に読む。
+      if(name==='more')for(const key of ['account','commonSelf','companySelf'])autoReads.once(key,visible);
       if(name==='manager'&&homeAdminAllowed&&overviewTimer!==null)readOverview();
       if(name==='manager'&&homeAdminAllowed&&homeManagerCategory==='employees'){const permitted=()=>visible()&&homeAdminAllowed&&homeManagerCategory==='employees';autoReads.once('enrollment',permitted);}
     }
@@ -580,7 +582,8 @@
     TlhWorkforceShell.init();
     // 既存LIFFを共用し、ここでは初期化だけ。その他を開くまで本人情報の追加通信を行わない。
     // data-bootstrapを付けると単独ページ用のliff.init/即時loadも動くため、このscriptには付けない。
-    TlhAccountInfo.init({gasUrl:GAS_URL,liff:(window.TlhStaff?.time||window.liff)});
+    // 関連2件は上のキューが担当。本人情報の手動更新で他の項目まで再送しない。
+    TlhAccountInfo.init({gasUrl:GAS_URL,liff:(window.TlhStaff?.time||window.liff),loadRelated:false});
     const homeDay = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     document.getElementById('schedule-month').value=homeDay.slice(0,7);
     document.getElementById('schedule-scope').value=Number(homeDay.slice(8))<=15?'FIRST':'SECOND';
