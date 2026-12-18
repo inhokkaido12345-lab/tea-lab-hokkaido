@@ -58,6 +58,12 @@ async function harness({ loggedIn = true, proof = 'fake.jwt.proof', inClient = t
   return { node, panes, context, diagnostics, sent, wire, timers,loginCalls,reloads:()=>reloads,initCalls:()=>initCalls, focused: () => focused,
     depart(){for(const fn of handlers.pagehide||[])fn();},
     click(id) { node(id).events.click(); },
+    userClick(id) {
+      const target=node(id);if(target.disabled)return;
+      let blocked=false;
+      for(const fn of handlers.click||[])fn({target,stopImmediatePropagation(){blocked=true;}});
+      if(!blocked)target.click();
+    },
     key(id, key) { let prevented = false; node(id).events.keydown({ key, preventDefault() { prevented = true; } }); return prevented; },
     async replyAccess(code='STAFF_ADMIN_READY',punchCode='PUNCH_DISABLED') {
       const batch=wire.find(r=>r.action==='bridgeReadHomeV1');if(!batch)return;
@@ -106,6 +112,42 @@ test('admin overview waits for the startup batch; timeout closes management and 
  assert.equal(failed.node('manager-tab').disabled,true);assert.equal(failed.wire.length,1);assert.ok(failed.sent.every(r=>r.action!=='bridgeRecordPunch'));
 });
 
+test('the actual notification and a single record batch use distinct requests before either completes',async()=>{
+ const h=await harness();await h.replyAccess();
+ [...h.timers.values()].find(fn=>fn.ms===1000)();await new Promise(resolve=>setImmediate(resolve));
+ h.click('records-tab');await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(h.wire.map(r=>r.action),['bridgeReadHomeV1','bridgeGetAdminOverview','bridgeReadHomeV1']);
+ assert.equal(JSON.parse(h.wire[2].requests).length,2);
+ assert.equal(h.node('admin-overview-status').getAttribute('aria-busy'),'true');
+});
+test('More sends one real form at a time, continues after timeout and refreshes only the chosen section',async()=>{
+ const h=await harness();h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');
+ const actions=()=>h.wire.slice(1).map(r=>r.action);
+ const expected=['bridgeGetAccountInfo','bridgeCommonAffiliationV1','bridgeCompanyEmploymentV1'];
+ assert.deepEqual(actions(),expected.slice(0,1));
+ await h.replyAccount();assert.deepEqual(actions(),expected.slice(0,2));
+ for(const section of ['common-self','company-self']){
+   assert.equal(h.node(section+'-status').getAttribute('aria-busy'),'true');
+   const timeout=[...h.timers.values()].find(fn=>fn.ms===30000);assert.ok(timeout);timeout();
+   await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(actions(),expected);
+ }
+ h.click('account-info-check');await h.replyAccount();
+ assert.deepEqual(actions(),[...expected,expected[0]]);
+});
+
+test('More queues repeated taps once even while a different manual refresh is pending',async()=>{
+ const h=await harness();h.click('more-tab');await h.replyAccess('TLH_ADMIN_REQUIRED');
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const expire=async()=>{[...h.timers.values()].find(fn=>fn.ms===30000)();await tick();};
+ for(let i=0;i<10;i++)h.userClick('company-self-check');
+ assert.equal(h.wire.length,2);
+ await h.replyAccount();await expire();await expire();
+ assert.equal(h.wire.length,4);
+ h.userClick('common-self-check');
+ for(let i=0;i<10;i++)h.userClick('account-info-check');
+ assert.equal(h.wire.length,5);await expire();await h.replyAccount();
+ assert.deepEqual(h.wire.slice(4).map(r=>r.action),['bridgeCommonAffiliationV1','bridgeGetAccountInfo']);
+});
 test('More tab loads own account inline once, reuses its result on return, and refreshes only by request',async()=>{
  const h=await harness();assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,0);
  h.click('more-tab');await h.replyAccess();
@@ -113,7 +155,9 @@ test('More tab loads own account inline once, reuses its result on return, and r
  h.click('account-info-check');assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,1);
  await h.replyAccount();assert.equal(h.node('account-info-result').hidden,false);assert.match(h.node('account-info-fields').children.map(n=>n.textContent).join(' '),/INFO001/);
  h.click('employee-tab');h.click('more-tab');await new Promise(resolve=>setImmediate(resolve));assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,1);
- h.click('account-info-check');assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,2);h.depart();await h.replyAccount();
+ h.userClick('account-info-check');assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,1);
+ for(let i=0;i<2;i++){[...h.timers.values()].find(fn=>fn.ms===30000)();await new Promise(resolve=>setImmediate(resolve));}
+ assert.equal(h.sent.filter(r=>r.action==='bridgeGetAccountInfo').length,2);h.depart();await h.replyAccount();
  assert.equal(h.node('account-info-result').hidden,true);assert.equal(h.node('account-info-fields').children.length,0);
 });
 

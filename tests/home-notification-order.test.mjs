@@ -36,7 +36,7 @@ function setup(hash=''){
     adminOverview:{setAllowed(){}},layoutNavigation:{setAdminAllowed(){},open(name){c.loadVisiblePane(name);}}};
   vm.createContext(c);
   vm.runInContext(read('workforce/auto-read.js'),c);
-  c.autoReads=window.TlhAutoRead.init({startAccess(){node('admin-access-status').busy=true;}});
+  c.autoReads=window.TlhAutoRead.init({preferRecords:html.includes('preferRecords:true'),startAccess(){node('admin-access-status').busy=true;}});
   vm.runInContext(inline+'\nfunction gate(allowed,reason)'+gate,c);
   const finish=(...names)=>{
     for(const name of names){
@@ -67,14 +67,54 @@ for(const [tab,buttons,done] of [
   await h.at(300);h.c.loadVisiblePane(tab==='記録'?'records':'more');await tick();
   await h.at(1000);assert.deepEqual(h.sent.slice(2),buttons.map(b=>[b,300]));
   await h.at(7300);h.finish(...done);await tick();
+  if(tab==='その他'){
+    assert.deepEqual(h.sent.slice(3),[['common-self-check',7300]]);
+    h.finish('common-self');await tick();
+    assert.deepEqual(h.sent.slice(4),[['company-self-check',7300]]);
+    h.finish('company-self');await tick();
+  }
   assert.deepEqual(h.sent.at(-1),['admin-overview-check',7300]);
   assert.equal(h.jobs.size,0);
 });
-test('idle employee gets exactly one notice and a later tab never preempts an active read',async()=>{
+test('first records can start during notice but the next tab must join all three replies',async()=>{
   const h=setup();await h.start();await h.at(999);assert.equal(h.sent.length,2);
   await h.at(1000);await h.at(2000);h.c.loadVisiblePane('records');await tick();
-  assert.deepEqual(h.sent.slice(2),[['admin-overview-check',1000]]);
+  assert.deepEqual(h.sent.slice(2),[['admin-overview-check',1000],['daily-summary-check',2000],['monthly-work-check',2000]]);
+  h.c.loadVisiblePane('records');h.c.loadVisiblePane('more');
   h.finish('admin-overview');await tick();assert.equal(h.sent.length,5);
+  h.finish('daily-summary');await tick();assert.equal(h.sent.length,5);
+  h.finish('monthly-work');await tick();assert.equal(h.sent.at(-1)[0],'account-info-check');
+});
+test('the single notice slot cannot be reused by schedule or by post-save reads',async()=>{
+  for(const next of ['schedule','refresh']){
+    const h=setup();await h.start();await h.at(1000);h.c.loadVisiblePane('records');
+    if(next==='schedule')h.c.autoReads.once('schedule');
+    else h.c.autoReads.together(['daily','monthly'],()=>true,true);
+    h.finish('monthly-work','daily-summary');await tick();assert.equal(h.sent.length,5);
+    await h.at(10400);h.finish('admin-overview');await tick();
+    assert.equal(h.sent[5][0],next==='schedule'?'schedule-refresh':'daily-summary-check');
+  }
+});
+test('invalidated, disabled, manual, hidden or competing reads cannot start the record pair early',async()=>{
+  for(const mode of ['invalidated','disabled','manual','hidden','schedule','saved']){
+    const h=setup();await h.start();await h.at(1000);
+    const q=h.c.autoReads,node=h.c.document.getElementById;
+    if(mode==='invalidated')q.invalidate(['today','daily','monthly']);
+    if(mode==='disabled')node('monthly-work-check').disabled=true;
+    if(mode==='manual')node('daily-summary-status').busy=true;
+    if(mode==='schedule')q.once('schedule');
+    q.together(['daily','monthly'],()=>mode!=='hidden',mode==='saved');await tick();
+    assert.ok(!h.sent.some(([id])=>/daily-summary|monthly-work/.test(id)),mode);
+    h.events.pagehide();h.finish('admin-overview');await tick();
+    assert.ok(!h.sent.some(([id])=>/daily-summary|monthly-work/.test(id)),mode);
+  }
+});
+test('leaving More drops only unsent lookups and a return resumes in order',async()=>{
+  const h=setup();await h.start(false);h.c.loadVisiblePane('more');await tick();
+  h.c.loadVisiblePane('employee');h.finish('account-info');await tick();
+  assert.equal(h.sent.length,3);
+  h.c.loadVisiblePane('more');await tick();assert.deepEqual(h.sent.slice(3),[['common-self-check',0]]);
+  h.events.pagehide();h.finish('common-self');await tick();assert.equal(h.sent.length,4);
 });
 test('manager entry and navigation bypass the grace period without duplicating the notice',async()=>{
   for(const hash of ['','#manager']){
