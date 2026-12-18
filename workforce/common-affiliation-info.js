@@ -32,6 +32,14 @@
  function render(d){clear();shown=d.account.accountId;const p=document.createElement('p');p.textContent='共通アカウント：'+shown;n.result.appendChild(p);
   if(!d.memberships.length){const p=document.createElement('p');p.textContent='共通の会社・店舗所属はまだありません。';n.result.appendChild(p);return;}
   for(const m of d.memberships){const p=document.createElement('p');p.textContent=m.organizationName+' ／ '+m.storeName;n.result.appendChild(p);const ul=document.createElement('ul');for(const s of m.services){const li=document.createElement('li');li.textContent=({WORKFORCE:'勤怠',INVENTORY:'在庫',POS:'POS'})[s.serviceId]+'：'+(!s.enabled?'サービス未有効':s.permissions.length?'共通の業務権限 '+s.permissions.map(p=>({'inventory.read':'閲覧','inventory.receive':'入荷・棚卸等（従来の一括権限）','inventory.order':'発注','inventory.manage':'在庫管理','inventory.receive-only':'入荷のみ','inventory.stocktake':'棚卸','inventory.catalog':'仕入品設定','inventory.consumption':'消費計測','inventory.forecast':'予測設定'})[p]).join(' / '):'共通の業務権限なし');ul.appendChild(li);}n.result.appendChild(ul);}}
+ // Work Time初回のみ。署名・型・本人を照合し、全項目の検査が終わるまでDOMには書き込まない。
+ async function prepareInitial(d,r,id){
+  if(!await verify(d,r))throw Error('COMMON_SIGNATURE');
+  const value=d.code==='COMMON_AFFILIATION_READY'?parse(d.data):null;
+  if(d.code==='COMMON_AFFILIATION_READY'&&(!value||value.account.accountId!==id))throw Error('COMMON_ACCOUNT');
+  return ()=>{if(stopped||pending||expected!==id)return;
+   if(value)render(value);else clear();n.status.textContent=messages[d.code];};
+ }
  function load(){if(stopped||pending||global!==global.top||!crypto.subtle)return;clear();let proof;try{proof=options.liff.getIDToken();}catch{}if(!proof){n.status.textContent=messages.COMMON_AUTH_REQUIRED;return;}
   const r={nonce:random(16),responseKey:random(32),proof};pending=r;n.check.disabled=true;n.status.setAttribute('aria-busy','true');n.status.textContent='共通所属を確認しています…';
   r.timer=setTimeout(()=>{if(pending!==r)return;clear();n.status.textContent='共通所属の応答を確認できません。所属なしとは判定しません。';finish();},30000);
@@ -40,7 +48,7 @@
  global.addEventListener('message',async e=>{const r=pending;if(stopped||!r||!related(e.source,n.frame.contentWindow)||!(e.origin==='null'||e.origin==='https://script.google.com'||e.origin==='https://script.googleusercontent.com'||/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)))return;
  let ok=false;try{ok=await verify(e.data,r);}catch{}if(!ok||pending!==r||stopped)return;let proof;try{proof=options.liff.getIDToken();}catch{}if(proof!==r.proof){clear();n.status.textContent='本人確認が変わったため表示しません。確認し直してください。';finish();return;}
  const d=e.data;if(d.code==='COMMON_AFFILIATION_READY'){const value=parse(d.data);if(!value)return;if(expected&&value.account.accountId!==expected){clear();n.status.textContent='本人情報が一致しないため共通所属を表示できません。';finish();return;}render(value);}else clear();n.status.textContent=messages[d.code];finish();});
- global.addEventListener('pagehide',()=>{stopped=true;expected=null;clear();finish();n.status.textContent='共通所属の表示を消去しました。';});return Object.freeze({load,setAccount});
+ global.addEventListener('pagehide',()=>{stopped=true;expected=null;clear();finish();n.status.textContent='共通所属の表示を消去しました。';});return Object.freeze({load,setAccount,prepareInitial});
  }
  global.TlhCommonAffiliationInfo=Object.freeze({init,parse,verify});
 })(window);

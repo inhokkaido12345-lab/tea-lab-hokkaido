@@ -29,12 +29,13 @@
     // 「その他」の3ボタンだけを対象にする。会社選択・再ログイン・保存ボタンは捕捉しない。
     // 手動更新が先なら同じ初回分を消し、別項目が通信中なら同じキューで1回だけ待つ。
     const moreKeys=['account','commonSelf','companySelf'];
-    let waitingMore=null;
+    let waitingMore=null,firstMore=true;
     const busyMore=()=>moreKeys.map(key=>document.getElementById(reads[key][1]))
       .find(status=>status?.getAttribute('aria-busy')==='true');
     if(typeof options.moreVisible==='function')global.addEventListener('click',event=>{
       const key=moreKeys.find(k=>reads[k][0]===event.target?.id);
       if(!key||stopped||!options.moreVisible())return;
+      firstMore=false;
       const status=document.getElementById(reads[key][1]),busy=busyMore();
       if(busy){
         event.stopImmediatePropagation();
@@ -137,6 +138,17 @@
         if(!job.permitted()){seen.delete(job.key);continue;}
         if(!buttonId||alreadyBusy||job.displayed?.(job.key))continue;
         if(!button||button.disabled){seen.delete(job.key);continue;}
+        // 3件すべて未送信の初回だけ合流。先に手動更新した場合や旧画面は従来の単独取得に戻す。
+        // startMoreは本人情報のaria-busyを同期的に立てる。更新・会社選択・保存の合流は禁止。
+        if(job.key==='account'&&firstMore&&options.startMore&&
+          queue[0]?.key==='commonSelf'&&queue[1]?.key==='companySelf'){
+          firstMore=false;
+          if(options.startMore()){
+            queue.splice(0,2);
+            await idle(status);
+            continue;
+          }
+        }
         try{button.click();await waitForStartup([status],job.key==='overview'&&job.background,true);}
         catch(_e){status.textContent='自動取得を開始できません。更新してください。';}
       }}finally{running=false;}
