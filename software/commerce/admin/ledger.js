@@ -166,7 +166,7 @@ const branchName='COCONO SUSUKINO';
 const wordmark=`<span class="wordmark">${shopName}</span>`;
 const brandHeader=`<div class="brand">${wordmark}<small>${branchName}</small></div>`;
 // ORDER はお客様向けのサービス名。台帳や帳票の店舗表記とは分けておく。
-const orderHeader=`<div class="brand order-brand">${wordmark}<span class="order-name">ORDER</span><small>COCONOSUSUKINO</small></div>`;
+const orderHeader=`<div class="brand order-brand"><img src="./Order.png" width="800" height="325" alt="${shopName} ORDER COCONOSUSUKINO"></div>`;
 
 // 接続版だけに読み込む。LIFFの証明は送信の都度取得し、URL・保存データへ書き込まない。
 const commerceConnection=(()=>{
