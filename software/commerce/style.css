@@ -37,11 +37,14 @@ fieldset{border:0;padding:0;min-width:0;margin:0}
 .tools button{font-size:12px;padding:3px 8px;min-height:31px}
 .wrap{max-width:1140px;padding:0 42px;margin:auto}
 .bar{padding:25px 0 21px;border-bottom:1px solid var(--ink)}
-/* 店名と支店名の2行だけを中央揃えにし、右側の操作ボタンとは独立させる。 */
+/* 店名の書体はお客様画面と台帳で共用する。 */
 .brand{font:600 35px/1.1 var(--serif);letter-spacing:-.025em;text-align:center}
 .wordmark{white-space:nowrap;font-synthesis:none}
 /* 小さな明朝の横線も残す。輪郭を足すのは支店名だけで、店名と文字の幅は変えない。 */
 .brand small{display:block;font:600 11px/1.4 var(--serif);color:var(--ink);-webkit-text-stroke:.02em currentColor;letter-spacing:.14em;margin-top:7px;white-space:nowrap}
+/* ロゴはヘッダーの左に置く。3行の文字だけを .brand の text-align で中央にそろえる。 */
+.order-name{display:block;font-size:.48em;line-height:1.25;letter-spacing:.22em;margin-top:.62em;white-space:nowrap}
+.order-brand small{margin-top:4px}
 .nav{gap:6px 19px}
 .nav button{padding:8px 1px;border:none;border-bottom:2px solid transparent;color:var(--mute);border-radius:0}
 .nav button.active{border-color:var(--rust);color:var(--ink);font-weight:600}

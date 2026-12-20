@@ -163,7 +163,10 @@ const catalogOps=['product','addItem','addFlavor','removeItem','removeFlavor','r
 // このHTMLには固定の表記だけを入れる。予約者の名前や備考は混ぜない。
 const shopName='The TEA';
 const branchName='COCONO SUSUKINO';
-const brandHeader=`<div class="brand"><span class="wordmark">${shopName}</span><small>${branchName}</small></div>`;
+const wordmark=`<span class="wordmark">${shopName}</span>`;
+const brandHeader=`<div class="brand">${wordmark}<small>${branchName}</small></div>`;
+// ORDER はお客様向けのサービス名。台帳や帳票の店舗表記とは分けておく。
+const orderHeader=`<div class="brand order-brand">${wordmark}<span class="order-name">ORDER</span><small>COCONOSUSUKINO</small></div>`;
 
 // 接続版だけに読み込む。LIFFの証明は送信の都度取得し、URL・保存データへ書き込まない。
 const commerceConnection=(()=>{
@@ -669,7 +672,7 @@ function render(top=false){
   $('paper').replaceChildren();
   const tools=remote?(remote.staffPage?'<b>TLH Account　店舗管理</b><span id="ledger-status" role="status"></span>'+button('refresh','台帳を更新'):''):`<b>試作版　送信は行いません</b>${page==='admin'?button('clock',now.replace('T',' '))+button('reset','初期化'):button('page','店舗管理','link','admin')}`;
   mainView.innerHTML=`${tools?'<div class="tools">'+tools+'</div>':''}
-  <div class="wrap"><header class="bar">${brandHeader}
+  <div class="wrap"><header class="bar">${page==='admin'?brandHeader:orderHeader}
   ${remote?.staffPage?'':nav([['shop','ご予約'],['mine','ご予約一覧'],...(page==='admin'?[['admin','店舗管理']]:[])],page,'page')}</header>
   ${persist?'':'<p class="warning">この環境では内容を保存できません。画面を閉じると入力内容が消えますので、ご注意ください。</p>'}
   <main>${page==='shop'?shopPage():page==='mine'?historyPage():adminPage()}</main></div>`;
