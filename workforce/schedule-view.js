@@ -52,6 +52,19 @@
   /** 人が追う時刻だけ短くする。00分以外・翌日・中抜けを省略せず、計算値は変えない。 */
   function compactWorkText(intervals,day){return workText(intervals,day,'\n').replace(/(^|\n|–)(\d{2}):(\d{2})/g,(_m,p,h,m)=>p+Number(h)+(m==='00'?'':':'+m));}
 
+  /** 確定シフトの共有区分だけから画面・印刷・PNG・CSVの表記を決める。
+   * 旧版の休暇や希望休を備考から有給と推測しない。半日・時間休の勤務時刻は残す。 */
+  function leaveLabel(plan){
+    if(plan.leaveType==='PUBLIC_OFF')return '公休';
+    if(plan.leaveType==='LEAVE')return plan.paidLeave===true?'有給':'休暇';
+    return '';
+  }
+  function shiftLabel(plan,work,separator='\n'){
+    const label=leaveLabel(plan);
+    if(work)return label==='有給'?work+separator+label:work;
+    return label||'勤務区間なし';
+  }
+
   /** 共有確定DTO→社員×日付。私的plan/申請/希望理由は読まない。空欄を休日へ推測しない。
    * 改造: 前半/後半は見やすさだけの分割で、締切・公開範囲・保存キーを変えない。
    * O(予定数+人数×日数)の一時索引。別の要求やアカウントへ持ち越さない。 */
@@ -67,11 +80,11 @@
           if(unpublished.has(day))return{day,text:'未公開',rest:'',note:'',state:'unpublished'};
           if(!p||p.plannedMinutes===null)return{day,text:'予定未設定',rest:'',note:p?.publicNote||'',state:'unset'};
           const work=compactWorkText(p.workIntervals,day);if(work)workDays++;
-          return{day,text:work||({PUBLIC_OFF:'公休',LEAVE:'休暇'}[p.leaveType]||'勤務区間なし'),rest:work?'休'+p.periods.reduce((n,q)=>n+q.breakMinutes,0)+'分':'',note:p.publicNote||'',state:work?'work':p.leaveType==='PUBLIC_OFF'?'off':'leave'};
+          return{day,text:shiftLabel(p,work),rest:work?'休'+p.periods.reduce((n,q)=>n+q.breakMinutes,0)+'分':'',note:p.publicNote||'',state:work?'work':p.leaveType==='PUBLIC_OFF'?'off':'leave'};
         });return{employeeCode,employeeName,workDays,cells};
       })});
     }
     return{month:s.month,blocks};
   }
-  global.TlhScheduleView=Object.freeze({groupByDay,workText,periodRange,holidayName,compactWorkText,matrix});
+  global.TlhScheduleView=Object.freeze({groupByDay,workText,periodRange,holidayName,compactWorkText,leaveLabel,shiftLabel,matrix});
 })(window);

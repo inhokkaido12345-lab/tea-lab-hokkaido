@@ -36,7 +36,7 @@
     for(const key of ['plans','ownPlans','drafts','requests','events','draftEvents'])if(!Array.isArray(s[key])||s[key].length>10000)return false;
     if(!admin&&(s.employees.length||s.drafts.length||s.draftEvents.length))return false;
     const identity=p=>p&&code(p.employeeCode)&&text(p.employeeName,80)&&date(p.day)&&p.day>=range.start&&p.day<=range.end&&Number.isSafeInteger(p.revision)&&p.revision>0;
-    if(!s.plans.every(p=>identity(p)&&Array.isArray(p.periods)&&p.periods.length<=10&&p.periods.every(q=>time(q.start)&&time(q.end)&&typeof q.endNextDay==='boolean'&&Number.isInteger(q.breakMinutes)&&q.breakMinutes>=0)&&Array.isArray(p.workIntervals)&&p.workIntervals.every(q=>iso(q.startAtUtc)&&iso(q.endAtUtc))&&(Number.isInteger(p.plannedMinutes)&&p.plannedMinutes>=0||s.inputMode==='SHEET'&&p.plannedMinutes===null&&!p.periods.length&&!p.workIntervals.length&&p.leaveType==='NONE')&&['NONE','PUBLIC_OFF','LEAVE'].includes(p.leaveType)&&(p.publicNote===undefined||text(p.publicNote,1000))))return false;
+    if(!s.plans.every(p=>identity(p)&&Array.isArray(p.periods)&&p.periods.length<=10&&p.periods.every(q=>time(q.start)&&time(q.end)&&typeof q.endNextDay==='boolean'&&Number.isInteger(q.breakMinutes)&&q.breakMinutes>=0)&&Array.isArray(p.workIntervals)&&p.workIntervals.every(q=>iso(q.startAtUtc)&&iso(q.endAtUtc))&&(Number.isInteger(p.plannedMinutes)&&p.plannedMinutes>=0||s.inputMode==='SHEET'&&p.plannedMinutes===null&&!p.periods.length&&!p.workIntervals.length&&p.leaveType==='NONE')&&['NONE','PUBLIC_OFF','LEAVE'].includes(p.leaveType)&&(p.paidLeave===undefined||p.leaveType==='LEAVE'&&p.paidLeave===true)&&(p.publicNote===undefined||text(p.publicNote,1000))))return false;
     if(![...s.ownPlans,...s.drafts].every(p=>identity(p)&&validPlan(p.plan))||!s.ownPlans.every(p=>p.employeeCode===s.employeeCode))return false;
     if(!s.requests.every(r=>r&&/^[-A-Za-z0-9_]{1,100}$/.test(r.requestId)&&code(r.employeeCode)&&text(r.employeeName,80)&&Number.isSafeInteger(r.revision)&&r.revision>0&&['PENDING','APPROVED','REJECTED','CANCELLED','AWAITING_CONSENT'].includes(r.status)&&['SHIFT_PREFERENCE','ANNUAL_LEAVE','STATUTORY_LEAVE','ADMIN_CHANGE'].includes(r.kind)&&r.payload&&validPlan(r.payload.plan)&&r.payload.plan.day>=range.start&&r.payload.plan.day<=range.end&&text(r.payload.reason,500)&&(!r.payload.decisionReason||text(r.payload.decisionReason,500))&&iso(r.submittedAt)&&(!admin?r.employeeCode===s.employeeCode:true)))return false;
     if(s.requests.some(r=>r.payload.sheetPreference!==undefined&&!(s.inputMode==='SHEET'&&r.status==='APPROVED'&&r.kind==='SHIFT_PREFERENCE'&&r.payload.plan.leave.type==='PUBLIC_OFF'&&r.payload.plan.leave.unit==='DAY'&&!r.payload.plan.periods.length&&!r.payload.plan.appointments.length&&r.payload.sheetPreference&&Object.keys(r.payload.sheetPreference).sort().join(',')==='conflict,version'&&r.payload.sheetPreference.version===1&&typeof r.payload.sheetPreference.conflict==='boolean')))return false;
@@ -142,7 +142,11 @@
     function inputPlan(){return{periods:periods.map(r=>({start:r.start.value,end:r.end.value,endNextDay:r.next.value==='true',breakMinutes:Number(r.rest.value)})),appointments:appointments.map(r=>({title:r.title.value,location:r.location.value,start:r.start.value,end:r.end.value,endNextDay:r.next.value==='true',countsAsWork:r.counts.value==='true',requiredByEmployer:r.required.value==='unknown'?null:r.required.value==='true',classificationReason:r.classification.value})),leave:{type:n.leave.value,unit:'DAY',minutes:null,note:''},note:n.note.value,...(n['public-note'].value?{publicNote:n['public-note'].value}:{})};}
     // 魔改造: 入力欄追加はfill（読込/消去）・inputPlan（送信）・validPlan（応答検査）を一組で変える。
     // 公開欄ならGASの許可項目と出力列も更新する。入力に足しただけで全員公開しない。
-    function planText(p){return(p.periods.map(q=>q.start+'–'+q.end+(q.endNextDay?'（翌日）':'')+' / 休憩'+q.breakMinutes+'分').join('、')||({NONE:'勤務区間なし',PUBLIC_OFF:'公休・休み',PAID:'有給',OTHER:'その他休暇'}[p.leave.type]))+(p.appointments.length?' / 用事: '+p.appointments.map(a=>a.title+' '+a.start+'–'+a.end+(a.countsAsWork?'（勤務に含む）':'（算入外）')).join('、'):'')+(p.publicNote?' / 全員公開: '+p.publicNote:'')+(p.note?' / 非公開メモ: '+p.note:'');}
+    function planText(p){
+      const work=p.periods.map(q=>q.start+'–'+q.end+(q.endNextDay?'（翌日）':'')+' / 休憩'+q.breakMinutes+'分').join('、');
+      const leave={NONE:'勤務区間なし',PUBLIC_OFF:'公休・休み',PAID:'有給',OTHER:'その他休暇'}[p.leave.type];
+      const label=work?work+(p.leave.type==='PAID'?' / 有給':''):leave;
+      return label+(p.appointments.length?' / 用事: '+p.appointments.map(a=>a.title+' '+a.start+'–'+a.end+(a.countsAsWork?'（勤務に含む）':'（算入外）')).join('、'):'')+(p.publicNote?' / 全員公開: '+p.publicNote:'')+(p.note?' / 非公開メモ: '+p.note:'');}
     function base(source=requestSnapshot()){return{month:n.month.value,...(source?.period?{period:source.period}:n.scope.value?{period:n.scope.value}:{}),audience:options.audience,expectedMonthRevision:source.monthRevision};}
     function requestBase(command,r){return{...base(requestSnapshot(r.payload.plan.day)),requestId:r.requestId,expectedRequestRevision:r.revision};}
     function write(command,input,question){if(stopped||pending||uncertain||!snapshot||!global.confirm(question))return;void send({command,input:JSON.stringify(input),operationId:random(16)});}
@@ -214,8 +218,7 @@
       if(plan.plannedMinutes===null)return'予定未設定（勤務時間の計算対象外）';
       const work=global.TlhScheduleView.workText(plan.workIntervals,plan.day);
       const rest=plan.periods.reduce((sum,period)=>sum+period.breakMinutes,0);
-      const fallback={PUBLIC_OFF:'公休',LEAVE:'休暇'}[plan.leaveType]||'勤務区間なし';
-      return (work||fallback)+' / 予定休憩 '+rest+'分 / 予定実働 '+plan.plannedMinutes+'分';
+      return global.TlhScheduleView.shiftLabel(plan,work,' / ')+' / 予定休憩 '+rest+'分 / 予定実働 '+plan.plannedMinutes+'分';
     }
 
     /** 申請/同意/承認の操作を表示。ボタン押下時の版検査と保存は従来のwrite/GASへ任せる。 */
