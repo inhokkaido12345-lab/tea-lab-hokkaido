@@ -74,3 +74,32 @@ test('PNG matches screen colors for headers, event row, off days, working days a
  assert.match(fs.readFileSync(new URL('../workforce/schedule.css',import.meta.url),'utf8'),/print-color-adjust:exact/);
  assert.equal(canvas.strokes,1);assert.ok(canvas.drawn.join('').includes('公休の備考'));
 });
+
+test('paid leave is explicit on the calendar, print, PNG and CSV, even alongside a shift',async()=>{
+ const h=scheduleUiHarness(),s=shared(h),original=s.plans[0];
+ const paid={...original,leaveType:'LEAVE',paidLeave:true,periods:[],workIntervals:[],plannedMinutes:0,publicNote:''};
+ s.plans=[paid,{...original,day:'2026-11-06',leaveType:'LEAVE',paidLeave:true},
+   {...paid,day:'2026-11-07',paidLeave:undefined,publicNote:'別の休暇'},
+   {...paid,day:'2026-11-08',paidLeave:undefined,leaveType:'PUBLIC_OFF'}];
+ await h.api.read();await h.reply(h.sent[0],s);
+ const report=h.window.TlhScheduleReport.build(s),person=report.matrix.blocks[0].employees[0];
+ assert.equal(person.workDays,1);assert.equal(person.cells[4].text,'有給');
+ assert.match(person.cells[5].text,/23.*1.*\n有給/);assert.equal(person.cells[5].rest,'休15分');
+ assert.equal(person.cells[6].text,'休暇');assert.equal(person.cells[7].state,'off');
+ h.events.beforeprint();
+ for(const target of ['calendar','report-rows']){
+  const contents=text(h.n(target));assert.equal(contents.match(/有給/g)?.length,2);
+  assert.doesNotMatch(contents,/PRIVATE_MARKER/);
+ }
+ const canvas=fakeCanvas();h.window.TlhScheduleReport.drawPng(canvas,report);
+ assert.equal(canvas.drawn.filter(v=>v==='有給').length,2);assert.equal(canvas.strokes,1);
+ const csv=h.window.TlhScheduleReport.csv(report);assert.equal(csv.match(/有給/g)?.length,2);
+ assert.match(csv,/休暇/);assert.doesNotMatch(csv,/PRIVATE_MARKER/);
+});
+test('a contradictory or malformed paid leave marker cannot enable shared output',async()=>{
+ for(const [leaveType,paidLeave] of [['PUBLIC_OFF',true],['NONE',true],['LEAVE','true']]){
+  const h=scheduleUiHarness(),s=shared(h);Object.assign(s.plans[0],{leaveType,paidLeave});
+  await h.api.read();await h.reply(h.sent[0],s);
+  assert.equal(h.n('print').disabled,true);assert.doesNotMatch(text(h.n('calendar')),/架空社員/);
+ }
+});

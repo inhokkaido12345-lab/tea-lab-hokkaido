@@ -37,7 +37,7 @@
      p.plannedMinutes===null?'予定未設定':global.TlhScheduleView.workText(p.workIntervals,day,'\n')||'勤務区間なし',
      p.plannedMinutes===null?'':String(p.periods.reduce((sum,q)=>sum+q.breakMinutes,0)),
      p.plannedMinutes===null?'':String(p.plannedMinutes),
-     {NONE:'',PUBLIC_OFF:'公休',LEAVE:'休暇'}[p.leaveType],
+     global.TlhScheduleView.leaveLabel(p),
      p.publicNote||'',
      event,
     ]);
