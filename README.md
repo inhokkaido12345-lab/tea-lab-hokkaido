@@ -1519,7 +1519,7 @@ software/commerce/ はThe TEAのLINEから開く試験画面。店舗用は [予
 
 お取り置き期限の案内では、期限までに受け取れない場合のキャンセル扱いと、ご用意した商品の店頭販売を二文で伝える。予約画面とLINE通知の文面はTLH Commerceの `src/rules.mjs` にある `pickupTerms` から生成する。取り置きは受取予定から1時間。試験中のLINE通知は停止したままにする。
 
-お客様向けの [The TEA ORDER](https://tealabhokkaido.com/software/commerce/) は、上から「The TEA」「ORDER」「COCONOSUSUKINO」の3行で構成するロゴをヘッダー左側に置く。ロゴの中で3行を中央揃えにして、操作ボタンは右側に置く。店舗用の台帳は「The TEA」「COCONO SUSUKINO」の2行。台帳の書体は Noto Serif JP SemiBold。お客様用の3行は透過画像 `software/commerce/Order.png` に収め、ORDER の文字から背景を透かす。色を変えるときは TLH Commerce の `web/theme.css` で `.order-brand` の `--order-ink` を調整する。既定は本文と同じ濃茶（#362318）。原稿を更新する場合は `node scripts/build-order-logo.mjs "原本のパス"` で `web/Order.png` を作り、`web/brand.mjs` の画像寸法と代替テキストを確認する。営業用ファイルを再生成し、画像も同じ階層に公開する。
+[The TEA ORDER](https://tealabhokkaido.com/software/commerce/) と[店舗用の予約台帳](https://tealabhokkaido.com/software/commerce/admin/) は、上から「The TEA」「ORDER」「COCONOSUSUKINO」の3行で構成するロゴをヘッダー左側に置く。ロゴの中で3行を中央揃えにして、操作ボタンは右側に置く。台帳のログイン案内・認証復帰先・ログイン後の画面も共通の透過画像 `/software/commerce/Order.png` を読み込み、ORDER の文字から背景を透かす。色を変えるときは TLH Commerce の `web/theme.css` で `.order-brand` の `--order-ink` を調整する。既定は本文と同じ濃茶（#362318）。原稿を更新する場合は `node scripts/build-order-logo.mjs "原本のパス"` で `web/Order.png` を作り、`web/brand.mjs` の画像寸法と代替テキストを確認する。営業用ファイルを再生成し、画像も同じ階層に公開する。
 
 商品写真は[予約台帳](https://tealabhokkaido.com/software/commerce/admin/)の「商品設定」で、登録済みの味ごとに「写真を追加」を押し、正方形の範囲を確認して「写真を保存」。差し替えと削除は「写真を変更」から行う。JPEG・PNG・WebPに対応。予約サイトはスマホで72px、PCで96pxの写真を表示し、タップで拡大する。画像は予約専用のApps Scriptが別ファイルで管理する。商品の写真をこの公開リポジトリに追加する必要はない。実装更新時は非公開の TLH Commerce のREADMEに従い、サーバーの固定版を先に更新し、同じビルドで生成した予約画面と台帳を配置する。
 
