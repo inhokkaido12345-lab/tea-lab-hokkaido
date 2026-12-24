@@ -201,7 +201,7 @@ const commerceConnection=(()=>{
     mainView.querySelector('p').textContent=message;
     mainView.querySelector('button').onclick=()=>staffPage&&gas?location.replace(entry):location.reload();
   }
-  async function request(command,version=generation){
+  async function request(command,version=generation,photo=false){
     if(stopped)throw Error('再読み込みをお願いいたします。');
     const proof=staffPage?(window.TlhStaff?.token()?window.TlhStaff.proof():liff.getIDToken()):liff.getAccessToken();
     if(!proof){halt('LINEでの本人確認が必要です。');throw Error('本人確認が必要です。')}
@@ -217,9 +217,11 @@ const commerceConnection=(()=>{
     }
     if(stopped)throw Error('再読み込みをお願いいたします。');
     if(version!==generation)return; // より新しい書込・印刷で不要になった読取
+    if(photo&&response.ok)return response.json();
+    if(photo&&response.status>=500)throw Error('写真の通信に失敗しました。再読み込みしてご確認ください。');
     if(response.status===409){
       // 入力中に休業日や商品が変わった場合、確認画面から戻ってすぐ再取得できるようにする。
-      if(!staffPage){needsRefresh=true;status()}
+      if(!staffPage&&!photo){needsRefresh=true;status()}
       throw Error((await response.json()).message);
     }
     if(!response.ok){
@@ -229,6 +231,7 @@ const commerceConnection=(()=>{
       halt(message);throw Error(message);
     }
     const out=await response.json();
+    if(command&&db&&out.db.photos===undefined)out.db.photos=db.photos;
     // サーバーの残り時間から往復通信にかかった時間も差し引く。
     out.deadline=out.db.expiresIn==null?Infinity:started+out.db.expiresIn;
     if(stopped)throw Error('再読み込みをお願いいたします。');
@@ -330,7 +333,12 @@ const commerceConnection=(()=>{
   // 戻る操作で以前の台帳が復元されないようにする。
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   window.addEventListener('focus',()=>{if(!modal.open)void sync()});
-  return {staffPage,call,start,sync,status};
+  // 写真用の応答は台帳を上書きしない。写真保存より前に開始した読取は破棄する。
+  async function photo(c){
+    if(c.op!=='readPhoto'){generation++;refreshing=false;status()}
+    return request(c,generation,true);
+  }
+  return {staffPage,call,start,sync,status,photo};
 })();
 
 // Google版の管理画面だけで使用する。入口と復帰先は同じスクリプトを読む。
@@ -866,6 +874,124 @@ function previewRoll(kind,day,width,mode){
   };
 }
 
+// 「写真」は各味に独立した操作。販売設定を保存し直したり、予約の価格を更新したりしない。
+function photoControl(p){
+  if(remote&&db.photos===undefined)return '';
+  if(db.photos===null)return '<small>写真の読み込み失敗。台帳を更新してください。</small>';
+  const photo=db.photos?.[p.sku];
+  return button('editPhoto',(photo?'<img alt="" src="data:image/jpeg;base64,'+esc(photo.thumb)+'">写真を変更':'写真を追加'),'photo-edit',p.sku);
+}
+function photoEditor(sku){
+  const p=db.menu.find(row=>row.sku===sku&&!row.removed);
+  if(!p||db.frozen)return;
+  const current=db.photos?.[sku],rev=current?.rev||'';
+  const title=esc(p.item)+'　'+esc(p.flavor);
+  popup('商品写真',`<b>${title}</b>
+    <div id="photo-frame">${current?'<img alt="登録中の写真" src="data:image/jpeg;base64,'+esc(current.thumb)+'">':''}<canvas width="480" height="480" hidden></canvas></div>
+    <div id="crop-controls" hidden>
+      <label>拡大<input type="range" id="photo-scale" min="100" max="300" value="100"></label>
+      <label>左右<input type="range" id="photo-x" min="0" max="100" value="50"></label>
+      <label>上下<input type="range" id="photo-y" min="0" max="100" value="50"></label>
+    </div>
+    <label>${current?'新しい写真を選択':'写真を選択'}<input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <small>JPEG・PNG・WebP（50MBまで）。正方形に切り抜いて保存します。原本は端末に残ります。</small>
+    ${current?button('removePhoto','写真を削除','danger link',sku):''}`,'savePhoto','写真を保存',sku);
+  const input=$('photo-file'),frame=$('photo-frame'),canvas=frame.querySelector('canvas');
+  const submit=modal.querySelector('[data-do="savePhoto"]'),controls=$('crop-controls');
+  const zoom=$('photo-scale'),x=$('photo-x'),y=$('photo-y');
+  let source=null,version=0;
+  submit.disabled=true;
+  function release(){
+    version++;
+    source?.close();
+    source=null;
+  }
+  modal.addEventListener('close',release,{once:true});
+  function draw(target){
+    const {width,height}=source;
+    const side=Math.min(width,height)*100/Number(zoom.value);
+    const ctx=target.getContext('2d');
+    ctx.fillStyle='#fff';
+    ctx.fillRect(0,0,target.width,target.height);
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(source,(width-side)*x.value/100,(height-side)*y.value/100,side,side,0,0,target.width,target.height);
+    x.disabled=side===width;
+    y.disabled=side===height;
+  }
+  controls.oninput=()=>draw(canvas);
+  input.onchange=async()=>{
+    const file=input.files[0];
+    if(!file)return;
+    release();
+    const ticket=version;
+    submit.disabled=true;
+    canvas.hidden=controls.hidden=true;
+    if(frame.querySelector('img'))frame.querySelector('img').hidden=false;
+    $('error').textContent='';
+    try{
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>50*1024*1024)
+        throw Error('50MB以内のJPEG・PNG・WebPを選んでください。');
+      const image=await createImageBitmap(file,{imageOrientation:'from-image'});
+      if(ticket!==version||!input.isConnected||!modal.open){image.close();return}
+      source=image;
+      zoom.value='100';x.value=y.value='50';
+      draw(canvas);
+      if(frame.querySelector('img'))frame.querySelector('img').hidden=true;
+      canvas.hidden=controls.hidden=submit.disabled=false;
+    }catch(e){
+      if(ticket===version&&input.isConnected)$('error').textContent=e.message.startsWith('50MB')?e.message:'写真を読み込めません。JPEG形式で保存してお試しください。';
+    }
+  };
+  // 画素だけを再描画して位置情報などの原本のメタデータは送らない。細かな模様で重いときは段階的に縮小する。
+  function encode(limit,maxChars){
+    const out=document.createElement('canvas');
+    let side=Math.min(limit,Math.min(source.width,source.height)*100/Number(zoom.value));
+    for(let step=0;step<7;step++,side*=.82){
+      out.width=out.height=Math.max(1,Math.round(side));
+      draw(out);
+      for(const quality of [.9,.8,.7,.6]){
+        const data=out.toDataURL('image/jpeg',quality).split(',')[1];
+        if(data&&data.length<=maxChars&&encodeURIComponent(data).length<=maxChars*1.2)return data;
+      }
+    }
+    throw Error('容量が大きいため保存できません。小さい写真を選んでください。');
+  }
+  submit.prepare=()=>{
+    if(!source)throw Error('写真を選択してください。');
+    return {op:'savePhoto',sku,rev,thumb:encode(224,16000),full:encode(1200,160000)};
+  };
+  const remove=modal.querySelector('[data-do="removePhoto"]');
+  if(remove)remove.prepare=()=>{
+    release();
+    popup('写真を削除しますか？','<b>'+title+'</b><p>この味の写真だけを削除します。商品・価格・ご予約はそのまま残ります。</p>','deletePhoto','写真を削除',sku);
+    modal.querySelector('[data-do="deletePhoto"]').prepare=()=>({op:'deletePhoto',sku,rev});
+  };
+}
+async function savePhotoCommand(el){
+  const c=el.prepare();
+  const field=$('photo-file');
+  if(field)field.disabled=true;
+  for(const node of modal.querySelectorAll('#crop-controls input,[data-do="removePhoto"]'))node.disabled=true;
+  try{
+    if(remote){
+      const result=await remote.photo(c);
+      if(!result||!Object.hasOwn(result,'photo'))throw Error('台帳を更新してください。');
+      if(result.photo)db.photos[c.sku]=result.photo;
+      else delete db.photos[c.sku];
+    }else{
+      const photos={...db.photos};
+      if(c.op==='savePhoto')photos[c.sku]={rev:crypto.randomUUID(),thumb:c.thumb,full:c.full};
+      else delete photos[c.sku];
+      db.photos=photos;save();
+    }
+    modal.close();render();
+    toast(c.op==='deletePhoto'?'写真を削除しました。':'写真を保存しました。');
+  }finally{
+    if(field)field.disabled=false;
+    for(const node of modal.querySelectorAll('#crop-controls input,[data-do="removePhoto"]'))node.disabled=false;
+  }
+}
+
 // 店舗と単体デモ用。1回の取得で届いた orders は読み取り専用として扱う。
 // 保存・再取得で配列が置き換われば集計も更新する。古い台帳は保持しない。
 const countsByOrders=new WeakMap();
@@ -976,7 +1102,7 @@ function catalogPage(){
       return `<section class="box"><div class="between"><h3>${esc(item)}</h3>
         ${controls?`<div class="actions">${button('addFlavor','＋ 味を追加','',sku)}${button('removeItem','商品を削除','danger link',sku)}</div>`:''}</div>
         ${variants.map(p=>`<div class="variant"><div><b>${esc(p.flavor)}　${yen(p.price)}</b><br><small><span class="tag ${p.state==='販売予定'?'wait':p.state==='販売中'?'':'done'}">${p.state}</span>${p.from||p.to?'　'+(p.from||'指定なし')+' 〜 '+(p.to||'指定なし'):''}</small></div>
-          <div class="actions">${foodStatus(p)}${button('product','編集','',p.sku)}${all.length>1?button('removeFlavor','味を削除','danger link',p.sku):''}</div></div>`).join('')}
+          <div class="actions">${foodStatus(p)}${photoControl(p)}${button('product','編集','',p.sku)}${all.length>1?button('removeFlavor','味を削除','danger link',p.sku):''}</div></div>`).join('')}
         </section>`;
     }).join('');
   }
@@ -1195,6 +1321,7 @@ function previewContact(o){
   $('prompt').dataset.template=template;
 }
 function ledgerAction(op,id){
+  if(op==='editPhoto')return photoEditor(id);
   if(op==='printMenu')return openPrint(id);
   if(op==='setIntake'){
     if(db.launch){
@@ -1407,6 +1534,8 @@ async function act(el){
   const {do:op,id}=el.dataset;
   if(op==='close'){modal.close();return}
   if(op==='execute')return execute();
+  if(page==='admin'&&op==='removePhoto')return el.prepare();
+  if(page==='admin'&&['savePhoto','deletePhoto'].includes(op))return savePhotoCommand(el);
   if(remote){
     if(['clear','reset','clock','setTime'].includes(op))return;
     if(op==='page'&&(remote.staffPage||!['shop','mine'].includes(id)))return;
@@ -1446,14 +1575,15 @@ modal.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 document.addEventListener('click',async e=>{
   const el=e.target.closest('[data-do]');if(!el)return;
   if(busy)return;
-  const waiting=remote&&['execute','print'].includes(el.dataset.do);
+  const waiting=remote&&['execute','print','savePhoto','deletePhoto'].includes(el.dataset.do);
   const original=el.textContent,back=modal.querySelector('[data-do="close"]');
   try{
     if(waiting){
       busy=true;el.disabled=true;el.setAttribute('aria-busy','true');
-      if(el.dataset.do==='execute'){
+      if(el.dataset.do!=='print'){
         if(back)back.disabled=true;
-        el.textContent=({apply:'送信中',modify:'変更を送信中',cancel:'取り消し中',withdraw:'取り下げ中'})[command?.op]||'保存中';
+        const op=el.dataset.do==='execute'?command?.op:el.dataset.do;
+        el.textContent=({apply:'送信中',modify:'変更を送信中',cancel:'取り消し中',withdraw:'取り下げ中',deletePhoto:'削除中'})[op]||'保存中';
       }
     }
     await act(el);

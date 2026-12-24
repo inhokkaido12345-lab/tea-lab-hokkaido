@@ -113,6 +113,28 @@ button[aria-busy="true"]{opacity:1;cursor:progress}
 .choice{display:grid;grid-template-columns:1fr 72px 128px;align-items:center;gap:14px;padding:11px 0;border-bottom:1px solid var(--line)}
 .choice .price{text-align:right}
 .choice strong{font-weight:500;font-size:16px}
+/* 写真のある行だけ中央を2段にする。右端の数量欄は写真の有無で動かさない。 */
+.choice.pictured{--tile:96px;grid-template-columns:var(--tile) minmax(0,1fr) 128px;grid-template-rows:1fr 1fr;row-gap:0}
+.pictured .photo-tile,.pictured .step{grid-row:1/3}
+.pictured .photo-tile{grid-column:1;width:var(--tile);height:var(--tile);padding:0;border:none;cursor:zoom-in;position:relative;overflow:hidden}
+.photo-tile img,#photo-large{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.photo-tile::before,.photo-tile::after{content:"";position:absolute}
+.photo-tile::before{width:8px;height:8px;bottom:10px;right:10px;background:#362318b3;box-shadow:1px 1px 0 6px #362318b3;border:1.5px solid white;border-radius:50%}
+.photo-tile::after{width:6px;height:2px;bottom:8px;right:6px;transform:rotate(45deg);background:white}
+.pictured div:first-of-type{align-self:end;line-height:1.35}
+.pictured .price{text-align:left;align-self:start}
+.pictured .step{grid-column:3}
+.photo-edit{display:inline-flex;align-items:center;gap:8px}
+.photo-edit img{width:36px;height:36px;object-fit:cover}
+#photo-frame:not(:has(:not([hidden]))){display:none}
+#photo-frame img,#photo-frame canvas{width:min(100%,280px);margin:auto;aspect-ratio:1}
+#photo-frame :not([hidden]){display:block}
+#crop-controls label{display:grid;grid-template-columns:3em 1fr;align-items:center;gap:8px}
+#crop-controls input{min-height:34px;accent-color:var(--ink);padding:0;margin:0}
+#photo-file{max-width:100%}
+#prompt:has(#photo-file){grid-template-columns:minmax(0,1fr)}
+dialog:has(#photo-large){max-width:min(94vw,760px)}
+#photo-large{max-width:60dvh;margin:auto}
 .step{display:flex;align-items:center;border:1px solid #c8b9a9;background:#fffbf5}
 .step input{border:0;width:100%;text-align:center;padding:5px 0;background:transparent;appearance:textfield;font-size:16px}
 .step input::-webkit-inner-spin-button,.step input::-webkit-outer-spin-button{appearance:none}
@@ -224,6 +246,7 @@ dialog::backdrop{background:#26190f66}
 .tools{padding:5px 10px;gap:1px 6px}.tools small{display:none}.tools button{padding:2px 4px}
 .nav button{font-size:13px}.hero{padding:19px 0}.hero p{font-size:13px}
 .choice{grid-template-columns:1fr auto 112px;gap:9px}.choice strong{font-size:14px}.price{font-size:16px}
+.choice.pictured{--tile:72px;grid-template-columns:var(--tile) minmax(0,1fr) 112px}
 .step button{width:33px;min-height:40px}.plate{padding:18px 15px}
 .catalog .actions{gap:4px}.catalog .actions button{padding-inline:8px}
 .pickup{gap:9px}.pickup input{padding:7px 4px;font-size:14px}.category h2{font-size:19px}

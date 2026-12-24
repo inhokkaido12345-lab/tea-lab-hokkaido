@@ -201,7 +201,7 @@ const commerceConnection=(()=>{
     mainView.querySelector('p').textContent=message;
     mainView.querySelector('button').onclick=()=>staffPage&&gas?location.replace(entry):location.reload();
   }
-  async function request(command,version=generation){
+  async function request(command,version=generation,photo=false){
     if(stopped)throw Error('再読み込みをお願いいたします。');
     const proof=staffPage?(window.TlhStaff?.token()?window.TlhStaff.proof():liff.getIDToken()):liff.getAccessToken();
     if(!proof){halt('LINEでの本人確認が必要です。');throw Error('本人確認が必要です。')}
@@ -217,9 +217,11 @@ const commerceConnection=(()=>{
     }
     if(stopped)throw Error('再読み込みをお願いいたします。');
     if(version!==generation)return; // より新しい書込・印刷で不要になった読取
+    if(photo&&response.ok)return response.json();
+    if(photo&&response.status>=500)throw Error('写真の通信に失敗しました。再読み込みしてご確認ください。');
     if(response.status===409){
       // 入力中に休業日や商品が変わった場合、確認画面から戻ってすぐ再取得できるようにする。
-      if(!staffPage){needsRefresh=true;status()}
+      if(!staffPage&&!photo){needsRefresh=true;status()}
       throw Error((await response.json()).message);
     }
     if(!response.ok){
@@ -229,6 +231,7 @@ const commerceConnection=(()=>{
       halt(message);throw Error(message);
     }
     const out=await response.json();
+    if(command&&db&&out.db.photos===undefined)out.db.photos=db.photos;
     // サーバーの残り時間から往復通信にかかった時間も差し引く。
     out.deadline=out.db.expiresIn==null?Infinity:started+out.db.expiresIn;
     if(stopped)throw Error('再読み込みをお願いいたします。');
@@ -330,7 +333,12 @@ const commerceConnection=(()=>{
   // 戻る操作で以前の台帳が復元されないようにする。
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   window.addEventListener('focus',()=>{if(!modal.open)void sync()});
-  return {staffPage,call,start,sync,status};
+  // 写真用の応答は台帳を上書きしない。写真保存より前に開始した読取は破棄する。
+  async function photo(c){
+    if(c.op!=='readPhoto'){generation++;refreshing=false;status()}
+    return request(c,generation,true);
+  }
+  return {staffPage,call,start,sync,status,photo};
 })();
 
 // 初回の固定HTMLだけを控える。下書きやサーバーの応答からHTMLを取り込まない。
@@ -438,6 +446,29 @@ function guestHeading(title,description=''){
     <button type="button" class="sync" data-do="refresh" id="guest-sync" aria-live="polite" hidden>更新する</button>
     </div>${description}</div>`;
 }
+function photoButton(p){
+  const photo=db.photos?.[p.sku];
+  if(!photo)return '';
+  return `<button type="button" class="photo-tile" data-do="zoomPhoto" data-id="${esc(p.sku)}"
+    aria-label="${esc(p.item+' '+p.flavor)}の写真を拡大"><img alt="" src="data:image/jpeg;base64,${esc(photo.thumb)}"></button>`;
+}
+async function zoomPhoto(sku){
+  const item=db.menu.find(p=>p.sku===sku),photo=db.photos?.[sku];
+  if(!item||!photo)return;
+  // まず手元の縮小版を表示する。読み込み中に別の味を開いたら古い返信は破棄する。
+  const name=esc(item.item+'　'+item.flavor);
+  popup(name,`<img id="photo-large" alt="${name}" src="data:image/jpeg;base64,${esc(photo.thumb)}">
+    <small id="photo-status" role="status">拡大写真を読み込んでいます…</small>`);
+  const img=$('photo-large'),status=$('photo-status');
+  try{
+    const {full}=remote?await remote.photo({op:'readPhoto',sku,rev:photo.rev}):photo;
+    if(!img.isConnected||!modal.open)return;
+    const next=new Image();
+    next.src='data:image/jpeg;base64,'+full;
+    await next.decode();
+    img.src=next.src;status.hidden=true;
+  }catch{status.textContent='拡大写真を読み込めませんでした。一覧用の写真を表示しています。'}
+}
 // Map は最初に登場した順を保つので、商品の並びは店舗の登録順と揃う。
 function choices(available){
   const groups=new Map();
@@ -446,7 +477,7 @@ function choices(available){
     groups.get(p.item).push(p);
   }
   return [...groups].map(([title,variants])=>`<div class="category"><h2>${esc(title)}</h2>
-    ${variants.map(p=>`<div class="choice"><div><strong>${esc(p.flavor)}</strong>${p.from||p.to?'<br><small class="warning">期間限定</small>':''}</div><span class="price">${yen(p.price)}</span>
+    ${variants.map(p=>`<div class="choice${db.photos?.[p.sku]?' pictured':''}">${photoButton(p)}<div><strong>${esc(p.flavor)}</strong>${p.from||p.to?'<br><small class="warning">期間限定</small>':''}</div><span class="price">${yen(p.price)}</span>
     <div class="step ${draft.qty[p.sku]?'filled':''}">${button('minus','−','',p.sku,!draft.qty[p.sku])}<input type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(title)} ${esc(p.flavor)}の数量" data-sku="${p.sku}" value="${draft.qty[p.sku]||0}">${button('plus','＋','',p.sku)}</div></div>`).join('')}</div>`).join('')||'<p class="category">あいにく、ご指定の日にご用意できるお菓子はございません。</p>';
 }
 function shopPage(){
@@ -483,9 +514,10 @@ function refreshCart(previous){
     return;
   }
   const menuChanged=JSON.stringify(previous.menu)!==JSON.stringify(db.menu);
+  const photosChanged=db.menu.some(p=>previous.photos?.[p.sku]?.rev!==db.photos?.[p.sku]?.rev);
   const datesChanged=JSON.stringify(previous.closures)!==JSON.stringify(db.closures)||
     earliestPickup(previous.now)!==earliestPickup(now)||previous.now.slice(0,10)!==now.slice(0,10);
-  if(!menuChanged&&!datesChanged&&previous.friend===db.friend&&previous.accepting===db.accepting)return;
+  if(!menuChanged&&!photosChanged&&!datesChanged&&previous.friend===db.friend&&previous.accepting===db.accepting)return;
   const menu=menuForDay();
   $('friend-warning').hidden=db.friend;
   $('intake-warning').hidden=db.accepting!==false;
@@ -498,7 +530,7 @@ function refreshCart(previous){
   }
   const v={lines:selection()};
   $('summary').innerHTML=summary(v);
-  if(menuChanged||datesChanged){
+  if(menuChanged||photosChanged||datesChanged){
     $('choices').innerHTML=menu.html;
     $('mini').innerHTML=miniCart(v);
     labelQuantities();
@@ -534,6 +566,7 @@ function updateQty(el,n,writeValue=false){
   $('mini').innerHTML=miniCart(v);
 }
 function guestAction(op,id){
+  if(op==='zoomPhoto')return zoomPhoto(id);
   if(op==='jump'){$('receipt').scrollIntoView({block:'start'});return}
   if(op==='plus'||op==='minus'){
     const el=document.querySelector('[data-sku="'+id+'"]');
@@ -722,6 +755,8 @@ async function act(el){
   const {do:op,id}=el.dataset;
   if(op==='close'){modal.close();return}
   if(op==='execute')return execute();
+  if(page==='admin'&&op==='removePhoto')return el.prepare();
+  if(page==='admin'&&['savePhoto','deletePhoto'].includes(op))return savePhotoCommand(el);
   if(remote){
     if(['clear','reset','clock','setTime'].includes(op))return;
     if(op==='page'&&(remote.staffPage||!['shop','mine'].includes(id)))return;
@@ -761,14 +796,15 @@ modal.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
 document.addEventListener('click',async e=>{
   const el=e.target.closest('[data-do]');if(!el)return;
   if(busy)return;
-  const waiting=remote&&['execute','print'].includes(el.dataset.do);
+  const waiting=remote&&['execute','print','savePhoto','deletePhoto'].includes(el.dataset.do);
   const original=el.textContent,back=modal.querySelector('[data-do="close"]');
   try{
     if(waiting){
       busy=true;el.disabled=true;el.setAttribute('aria-busy','true');
-      if(el.dataset.do==='execute'){
+      if(el.dataset.do!=='print'){
         if(back)back.disabled=true;
-        el.textContent=({apply:'送信中',modify:'変更を送信中',cancel:'取り消し中',withdraw:'取り下げ中'})[command?.op]||'保存中';
+        const op=el.dataset.do==='execute'?command?.op:el.dataset.do;
+        el.textContent=({apply:'送信中',modify:'変更を送信中',cancel:'取り消し中',withdraw:'取り下げ中',deletePhoto:'削除中'})[op]||'保存中';
       }
     }
     await act(el);
