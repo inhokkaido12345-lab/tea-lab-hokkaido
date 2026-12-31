@@ -29,6 +29,27 @@ try{for(const viewport of [{width:390,height:844},{width:1280,height:900}]){
   assert.deepEqual(errors,[],'BROWSER_OR_ASSET_ERROR');assert.deepEqual(blocked,[],'UNAUTHENTICATED_PAGE_ATTEMPTED_EXTERNAL_REQUEST');
   report.metrics=metrics;
   await page.locator('#inventory-start>summary').click();
+  // 使い方ガイドは未認証でも利用可。例題が業務APIを呼ぶと外部通信の検査にも失敗する。
+  const guide=page.getByRole('dialog',{name:'在庫管理の使い方ガイド'});
+  await page.locator('#inventory-help > summary').click();
+  await guide.waitFor();
+  await page.screenshot({path:path.join(out,viewport.width+'-guide.png')});
+  for(const id of ['stock','order','receiving','sampling','counting','catalog','history','access','start']){
+   await guide.locator('[data-guide="'+id+'"]').click();
+   assert.equal(await guide.locator('li').count(),3);
+   assert.ok(await guide.locator('.sheet').evaluate(s=>s.scrollWidth<=s.clientWidth+1));
+   await guide.getByRole('button',{name:/ガイド一覧/}).click();
+  }
+  await guide.locator('[data-guide="quiz"]').click();
+  for(const choice of [1,0,2]){
+   await guide.locator('.choice').nth(choice).click();
+   assert.equal(await guide.locator('.result strong').innerText(),'正解です');
+   await guide.locator('.primary').click();
+  }
+  assert.match(await guide.locator('h2').innerText(),/3 \/ 3問正解/);
+  await page.keyboard.press('Escape');
+  await guide.waitFor({state:'hidden'});
+  assert.equal(await page.locator('#inventory-help').evaluate(e=>e.open),false);
   // The initial state above is actual startup. Following states project DOM only,
   // never authenticate, create a receipt, or claim that server recovery succeeded.
   const shellSelectors=['#stock','#refresh','body > nav'];
