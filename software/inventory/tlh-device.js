@@ -36,7 +36,8 @@
  function button(title,action){
   const b=el('button',title);b.type='button';b.dataset.recovery='login';b.onclick=()=>run(action);return b;
  }
- const messages={DEVICE_DENIED:'登録を確認できません。登録コードの期限・端末の失効を管理者に確認してください。',
+ const messages={DEVICE_DIRECTORY:'TLH Accountに接続できません。通信を確認してから再試行してください。',
+  DEVICE_BINDING:'管理者に在庫の店舗設定の確認を依頼してください。',DEVICE_DENIED:'登録を確認できません。登録コードの期限・端末の失効を管理者に確認してください。',
   DEVICE_PIN:'PINを確認してください。',DEVICE_BLOCKED:'連続して間違えたため、一時停止中です。5分後にお試しください。',
   DEVICE_CLOCK:'iPadの日付と時刻を自動設定にしてください。',DEVICE_STALE:'別のタブを閉じて開き直してください。',
   STORAGE:'端末鍵を保存できません。通常のブラウザから開いてください。',
@@ -101,7 +102,7 @@
    });
    pin.onkeydown=e=>{if(e.key==='Enter')unlock.click();};
    panel.append(select,pin,unlock);
-  }else panel.append(el('p','管理者にスタッフの個人PIN登録を依頼してください。'));
+  }else panel.append(el('p','管理者にTLH Accountの在庫権限と個人PINの確認を依頼してください。'));
   panel.append(removeButton());
  }
  function failed(){

@@ -1,6 +1,6 @@
 利用者向けの勤怠アプリは **https://tealabhokkaido.com/software/worktime/** です。[URL・LINE・PWAの移行と再生成](workforce/URL-MIGRATION.md)。コードの編集元は`workforce/`のままです。
 
-**2026年12月31日　TLH Device**　[在庫管理](https://tealabhokkaido.com/software/inventory/)に店舗iPad専用の入口を追加しました。LINEを入れていない端末も、所有者が発行する1回限りのコードで登録できます。個人PINの要否と入荷・棚卸・消費計測の許可は端末ごとに変更できます。[初回登録と交代・紛失時の手順](software/inventory/README.md)を参照してください。対象は在庫だけで、勤怠や共通ログインの認証には使えません。
+**2026年12月31日　[TLH Device](https://tealabhokkaido.com/device/)**　[在庫管理](https://tealabhokkaido.com/software/inventory/)に店舗iPad専用の入口を追加しました。LINEを入れていない端末も、所有者が発行する1回限りのコードで登録できます。個人PINの要否と入荷・棚卸・消費計測の許可は端末ごとに変更できます。[初回登録と交代・紛失時の手順](software/inventory/README.md)を参照してください。個人PINはTLH Accountの店舗所属と在庫権限を毎回照合します。退職時は所属または該当店舗の在庫権限を一度停止すれば、個人PINの解除操作は不要です。対象は在庫だけで、勤怠や共通ログインの認証には使えません。
 
 **2026年12月16日の業務アプリ共通ログイン**　同じブラウザでは発行から共用12時間・個人30日間。ログイン中も権限は各操作で確認します。交代時は上部の「ログアウト」で同じブラウザの4画面を終了します。[ログイン保持とログアウトの手順](https://github.com/inhokkaido12345-lab/tea-lab-hokkaido/blob/main/account/README.md)を参照してください。
 

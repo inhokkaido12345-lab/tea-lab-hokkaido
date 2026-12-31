@@ -1,5 +1,11 @@
 # TLH Account 共通入口
 
+## TLH Device と在庫の個人PIN
+
+「店舗管理」から [TLH Device](https://tealabhokkaido.com/device/) を開けます。管理者が「管轄店舗の在庫権限を設定・停止」で閲覧権限を付けると、有効な所属者が所有者のPIN設定候補に出ます。権限をすべて外すと、解錠済みの端末も次の在庫通信から利用できません。端末側の許可が本人の権限を増やすことはありません。
+
+PINなしの端末は端末名義で動くため、紛失時は端末を失効させます。Googleアカウントの複数ログインで管理画面が開けない場合は入口からアカウントを選び直します。Googleの所有者権限はTLH Accountの管理者権限と独立しています。
+
 ## 業務アプリ共通のログイン保持（2026年12月16日版）
 
 対象は [TLH Account](https://tealabhokkaido.com/account/)・[勤怠](https://tealabhokkaido.com/software/worktime/)・[在庫](https://tealabhokkaido.com/software/inventory/)・[予約台帳](https://tealabhokkaido.com/software/commerce/admin/) の4つ。お客様用の予約・LINE公式アカウント・POSは対象外です。この版の画面と共通サーバーが両方配信された後の動作を説明します。日付の古い「起動ごとに再ログイン」という説明は従来版の記録です。
