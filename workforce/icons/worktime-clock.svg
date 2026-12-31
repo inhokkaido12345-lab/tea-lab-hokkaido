@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512">
+  <title>TLH Work Time</title>
+  <path fill="#20564d" d="M0 0H64V64H0Z"/>
+  <g fill="none" stroke="#fffefa" stroke-width="4.5" stroke-linecap="round">
+    <path d="M53.62 36.05A22 22 0 1 1 27.95 10.38"/>
+    <path stroke="#f1c388" d="M36.05 10.38A22 22 0 0 1 53.62 27.95"/>
+    <path stroke-linejoin="round" d="M23 26L32 32 42 21"/>
+  </g>
+</svg>

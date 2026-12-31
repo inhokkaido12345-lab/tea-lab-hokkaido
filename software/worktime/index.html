@@ -21,6 +21,8 @@
   <meta name="referrer" content="no-referrer">
   <!-- PWA準備：起動名/範囲/静的アイコンだけ。オフライン保存やService Workerは導入しない。PWA.md参照。 -->
   <link rel="manifest" href="/workforce/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/workforce/icons/worktime-clock.svg">
+  <link rel="apple-touch-icon" href="/workforce/icons/worktime-clock-192.png">
   <meta name="theme-color" content="#2F5452">
   <!-- manifest非対応のショートカットも同じ名前にする。既存端末の保存済みラベルを書き換える設定ではない。
        改造時はmanifestのname/short_name・LINE側表示名・PWA.mdも揃え、id/scopeを名前変更で動かさない。 -->
@@ -38,7 +40,7 @@
 <link rel="stylesheet" href="/workforce/schedule.css?v=20261201-publish-wait2">
 </head>
 <body class="home-page schedule-host-page"><div class="app">
-<header class="app-header"><a class="brand" href="/software/worktime/"><span class="brand-mark" aria-hidden="true">TLH</span><span>Work Time</span></a><span class="account-label">LINEログイン<span>勤怠・シフト管理</span></span></header>
+<header class="app-header"><a class="brand" href="/software/worktime/"><img class="brand-mark" src="/workforce/icons/worktime-clock.svg" alt="" width="37" height="37"><span>Work Time</span></a><span class="account-label">LINEログイン<span>勤怠・シフト管理</span></span></header>
 <aside class="current-workplace-mark" data-current-workplace aria-label="このタイムカードの店舗"><strong>The TEA ココノススキノ店</strong><span>オールレンタカー株式会社</span></aside>
 <main><p id="admin-access-status" class="footnote" role="status" aria-live="polite">管理者権限は未確認です。</p><p id="staff-load-status" aria-busy="true" class="session-notice" role="status">LINEログインを準備しています。</p>
 <button id="home-line-login" type="button" class="bridge-button" hidden disabled>LINEログイン</button>

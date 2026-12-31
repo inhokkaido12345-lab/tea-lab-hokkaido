@@ -22,7 +22,11 @@ LINEの既存IDを使い、本番Endpointは新URLへ設定済みです。未ロ
 
 ## 改造と検査
 
-名前/色/起動範囲はmanifest、画像はicons、生成元はscripts/build-workforce-pwa-icons.py。旧manifest URL/idの変更は既存インストールを別アプリにする可能性があるため、URL移行設計と端末確認が必要です。LINEのEndpoint外でSDKを動かす変更はしません。
+Time専用の時計は `workforce/icons/worktime-clock.svg` が原画です。ヘッダーとブラウザのタブはこのSVGを使います。差し替える場合は透明な余白を付けず、同じ正方形を192px・512pxのPNGに書き出して `worktime-clock-192.png` と `worktime-clock-512.png` を更新してください。ホーム画面用のPNGとヘッダーを見比べ、`node --test tests/pwa-preparation.test.mjs` で参照先と寸法を確認します。
+
+従来の `app-*.png` はInventoryでも使うため残します。`scripts/build-workforce-pwa-icons.py` はその共用画像を作るスクリプトです。
+
+名前・色・起動範囲はmanifestで管理します。旧manifest URL/idの変更は既存インストールを別アプリにする可能性があるため、URL移行設計と端末確認が必要です。LINEのEndpoint外でSDKを動かす変更はしません。
 
 `python scripts/sync-worktime-url.py --check`と`node --test tests/*.mjs`を実行。静的設定/資産寸法/保存しない境界を検査し、実機成功の代用にはしません。
 

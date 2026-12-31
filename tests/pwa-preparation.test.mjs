@@ -9,3 +9,17 @@ test('PWA preparation scopes online startup to Workforce and contains valid stat
   assert.ok(!fs.existsSync(new URL('sw.js',base))&&!fs.existsSync(new URL('service-worker.js',base)));
   assert.doesNotMatch(html,/serviceWorker\.register|caches\.open|indexedDB\.open/);
 });
+
+test('Timeのヘッダーとホーム画面は同じ時計を使い、共用のTLH画像を置き換えない',()=>{
+  const base=new URL('../workforce/',import.meta.url);
+  const read=path=>fs.readFileSync(new URL(path,base),'utf8');
+  const html=read('index.html');
+  const icon='icons/worktime-clock';
+  assert.ok(html.includes('class="brand-mark" src="'+icon+'.svg"'));
+  assert.ok(html.includes('rel="apple-touch-icon" href="'+icon+'-192.png"'));
+  assert.ok(fs.existsSync(new URL(icon+'.svg',base)));
+  for(const size of [192,512]){
+    const entry=JSON.parse(read('manifest.webmanifest')).icons.find(item=>item.sizes===size+'x'+size);
+    assert.equal(entry.src,icon+'-'+size+'.png');
+  }
+});
