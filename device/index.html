@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>TLH Device｜在庫端末管理</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f0e9;color:#222d2b;font:16px/1.75 system-ui,sans-serif}
+main{max-width:640px;padding:clamp(25px,7vh,74px) 20px 40px;margin:auto}
+header{display:flex;align-items:center;gap:12px;color:#355853;font-size:12px;letter-spacing:.15em}
+svg{width:25px;height:32px;flex:none}
+h1{font-weight:600;letter-spacing:-.04em;line-height:1.25;font-size:clamp(37px,8vw,50px);margin:26px 0 6px}
+h2{font-size:21px;margin:0 0 8px}p{margin:0 0 20px}
+section{background:#fffdf9;padding:clamp(18px,4vw,30px);border-radius:15px;border:1px solid #d5d9d1;margin-top:30px}
+a,summary{color:#235552;font-weight:600;text-underline-offset:4px}
+.open,nav a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;text-decoration:none}
+.open{padding:13px 18px;background:#285650;border-radius:9px;color:white}
+.open:hover{background:#173e3b}
+details{margin-top:20px;font-size:15px}
+summary{cursor:pointer;padding:6px 0}details p{margin:10px 0}
+nav{margin:24px 4px}nav a{padding:10px 0;border-bottom:1px solid #ced5ce}
+nav a span{font-size:14px;color:#4c615d;font-weight:400;text-align:right}
+a:focus-visible,summary:focus-visible{outline:3px solid #ba7a3b;outline-offset:4px}
+</style>
+</head>
+<body><main>
+<header><svg viewBox="0 0 24 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="1" width="20" height="30" rx="4"/><path d="M9 27h6M7 15l3.5 3.5L17 12"/></svg>TEA LABORATORY HOKKAIDO</header>
+<h1>TLH Device</h1>
+<p>在庫管理に使う店舗のiPadを登録・管理します。</p>
+<section>
+<h2>端末管理</h2>
+<p>登録コードの発行、個人PINの設定、端末の利用停止ができます。所有者のGoogle Workspaceアカウントで開いてください。</p>
+<!-- Googleのアカウント番号はブラウザごとに異なる。所有者限定のWorkspace URLを使い、権限はGASでも再確認する。 -->
+<a class="open" href="https://script.google.com/a/macros/tealabhokkaido.com/s/AKfycby9wP8wEhvmMmC3em8uYiJcEhSknTnb3XXkjIG1F7AHWfqam5pbdppTPMspE4ri_0OS/exec?action=tlhDevice" target="_blank" rel="noopener noreferrer">管理画面を開く <span aria-hidden="true">↗</span></a>
+<details><summary>「ファイルを開くことができません」と出たとき</summary>
+<p>Googleに複数のアカウントでログインしている場合は、<a target="_blank" rel="noopener noreferrer" href="https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fscript.google.com%2Fa%2Fmacros%2Ftealabhokkaido.com%2Fs%2FAKfycby9wP8wEhvmMmC3em8uYiJcEhSknTnb3XXkjIG1F7AHWfqam5pbdppTPMspE4ri_0OS%2Fexec%3Faction%3DtlhDevice">アカウントを選び直す</a>から、在庫の所有者を選択してください。</p>
+<p>まだ開けない場合は、シークレットウィンドウで <strong>tealabhokkaido.com/device/</strong> を開き、所有者のアカウントだけでログインしてください。</p>
+</details></section>
+<nav aria-label="関連サービス">
+<a href="/account/">TLH Account<span>所属・在庫権限の変更　›</span></a>
+<a href="/software/inventory/">TLH Inventory<span>iPadで登録コードを入力　›</span></a>
+</nav></main></body></html>
