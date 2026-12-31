@@ -17,7 +17,8 @@
   let pending = null;
   const login = document.getElementById('line-login');
   const frame = document.getElementById('inventory-api-frame');
-  const showLogin = () => {login.hidden = false;};
+  const device=global.TlhInventoryDevice;
+  const showLogin = () => {if(device?.hasKey())return;login.hidden = false;device?.offer();};
   const ready = (async () => {
     if (global !== global.top || global.location.origin !== 'https://tealabhokkaido.com' ||
         !config || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(config.apiUrl)) throw Error('NOT_CONFIGURED');
@@ -42,6 +43,7 @@
     }
     if(!['/software/inventory/','/software/inventory/index.html','/inventory/','/workforce/inventory/'].includes(global.location.pathname))throw Error('NOT_CONFIGURED');
     configured=true;
+    if(device&&await device.start(wireRequest))return;
     if(flow){
       if(global.TlhStaff&&await flow.restore?.()&&!stopped){login.hidden=true;document.getElementById('refresh')?.click();return;}
       if(!flow.getToken?.())showLogin();return;
@@ -139,6 +141,7 @@
       const valid = await crypto.subtle.verify('HMAC', key,
         Uint8Array.from(data.mac.match(/../g), byte => parseInt(byte, 16)), encoder.encode(text));
       if (!valid || stopped || pending !== current) return;
+      device?.received(current.command,data.code);
       if (data.code === 'AUTH_REQUIRED') {
         global.TlhInventoryLogin?.clearToken?.();recovery?.observeAccount(null);storeContext=null;selectedStore=null;
         clearStoreView();contextHost()?.replaceChildren();showLogin();
@@ -164,10 +167,11 @@
     await ready;
     if (stopped) throw Error('PAGE_CLOSED');
     if(!configured)throw Error('LOGIN_UNAVAILABLE');
-    if (!['ACCOUNT','TENANT','READ','COMMAND','STATUS'].includes(command) || pending) throw Error('BUSY');
+    const control=command==='DEVICE'&&device?.hasKey();
+    if ((!control&&!['ACCOUNT','TENANT','READ','COMMAND','STATUS'].includes(command)) || pending) throw Error('BUSY');
     const idToken = global.TlhInventoryLogin?global.TlhInventoryLogin.getToken():global.liff.getIDToken();
     if(expectedSession!==null&&idToken!==expectedSession){invalidateStoreContext();throw Error('AUTH_REQUIRED');}
-    if (!idToken || !global.TlhInventoryLogin&&!global.liff.isLoggedIn()) {invalidateStoreContext();showLogin(); throw Error('AUTH_REQUIRED');}
+    if (!control&&(!idToken || !global.TlhInventoryLogin&&!global.liff.isLoggedIn())) {invalidateStoreContext();showLogin(); throw Error('AUTH_REQUIRED');}
     const hint=readScopeHint(command,input.storeId,idToken);
     if(navigator.onLine===false){invalidateStoreContext(hint,true);throw Error('OFFLINE');}
     return new Promise((resolve, reject) => {
@@ -175,14 +179,20 @@
       pending = current;
       if(['ACCOUNT','READ'].includes(command))current.finishTiming=global.TlhInventoryTiming?.start(command==='ACCOUNT'?'initial-read':'refresh-read');
       current.timer = setTimeout(() => finish('RPC_TIMEOUT'), 45000);
+      // 署名の計算中もpendingを保持。停止後や期限後の命令を送らない。
+      async function submit(){
       const form = document.createElement('form');
       form.method = 'POST';form.action = config.apiUrl;form.target = frame.name;form.hidden = true;
-      for (const [name, value] of Object.entries({action: 'inventoryEmployeeV1', command,
-        idToken:global.TlhStaff?.token()===idToken?global.TlhStaff.proof():idToken, input: JSON.stringify(input), nonce: current.nonce, responseKey: current.responseKey})) {
+      const fields={action:'inventoryEmployeeV1',command,input:JSON.stringify(input),nonce:current.nonce,responseKey:current.responseKey};
+      fields.idToken=device?.hasKey()?await device.proof(fields):(global.TlhStaff?.token()===idToken?global.TlhStaff.proof():idToken);
+      if(stopped||current!==pending)return;
+      for (const [name, value] of Object.entries(fields)) {
         const field = document.createElement('input');field.type = 'hidden';field.name = name;field.value = value;form.appendChild(field);
       }
       document.body.appendChild(form);
       try {form.submit();} catch (_error) {finish('RPC_FAILED');} finally {form.remove();}
+      }
+      submit().catch(()=>{if(pending===current)finish('RPC_FAILED');});
     });
   }
 
