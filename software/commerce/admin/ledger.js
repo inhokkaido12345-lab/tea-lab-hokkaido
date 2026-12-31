@@ -129,6 +129,8 @@ function contactText(o,body){
   ensure(heading&&content,'見出しとご連絡の本文をご入力ください。');
   return ['【'+heading+'】','The TEA　ココノススキノ店','予約番号 '+o.id,...times,'',content].join('\n');
 }
+// 注文時に照合する食品情報とは分け、紹介文の長さだけを画面とサーバーで共有する。
+const curationLimit=240;
 // 味ごとの保存名・表示名・文字数。空欄は未登録であり、アレルゲンなしを意味しない。
 const foodFields=[
   ['ingredients','原材料',500],['allergens','アレルゲン',160],
@@ -1098,7 +1100,7 @@ function catalogPage(){
       return `<section class="box"><div class="between"><h3>${esc(item)}</h3>
         ${controls?`<div class="actions">${button('addFlavor','＋ 味を追加','',sku)}${button('removeItem','商品を削除','danger link',sku)}</div>`:''}</div>
         ${variants.map(p=>`<div class="variant"><div><b>${esc(p.flavor)}　${yen(p.price)}</b><br><small><span class="tag ${p.state==='販売予定'?'wait':p.state==='販売中'?'':'done'}">${p.state}</span>${p.from||p.to?'　'+(p.from||'指定なし')+' 〜 '+(p.to||'指定なし'):''}</small></div>
-          <div class="actions">${foodStatus(p)}${photoControl(p)}${button('product','編集','',p.sku)}${all.length>1?button('removeFlavor','味を削除','danger link',p.sku):''}</div></div>`).join('')}
+          <div class="actions">${p.curation?'<small>キュレーションあり</small>':''}${foodStatus(p)}${photoControl(p)}${button('product','編集','',p.sku)}${all.length>1?button('removeFlavor','味を削除','danger link',p.sku):''}</div></div>`).join('')}
         </section>`;
     }).join('');
   }
@@ -1127,11 +1129,18 @@ function editMenu(op,sku){
     <label>単価（円）<input id="price" type="number" min="1" step="1" value="${settings.price}" required></label>
     <details ${edit?'open':''}><summary>販売期間（受取日・任意）</summary>
     <div class="period"><label>開始日<input type="date" id="from" value="${settings.from}"></label><label>終了日<input type="date" id="to" value="${settings.to}"></label></div></details>
+    <div><div class="between"><label for="curation">キュレーション（任意）</label><small id="curation-count"></small></div>
+      <textarea id="curation" rows="4" maxlength="${curationLimit}" aria-describedby="curation-help curation-count" placeholder="素材や製法のこだわり、味わい、相性のよいお茶など">${esc(settings.curation)}</textarea>
+      <small id="curation-help">注文画面でこの味の価格の下に表示されます。空欄で保存すると非表示になります。</small></div>
     <details id="food-editor"><summary>商品情報（原材料・アレルゲン・消費期限・保存方法）</summary>
       <div class="stack"><small>この味について、確認済みの内容をご入力ください。空欄は「未登録」と表示されます。消費期限はお受け取り日を基準にご記入ください。</small>
       ${foodFields.map(([key,label,max])=>`<label>${label}<textarea id="${key}" rows="${key==='ingredients'?3:2}" maxlength="${max}">${esc(settings.food?.[key])}</textarea></label>`).join('')}
       </div></details>
     <div><input type="checkbox" id="on" ${settings.on?'checked':''}><label for="on" style="display:inline">新規予約を受け付ける</label></div>`,edit?'設定を保存':'追加する');
+  const field=$('curation');
+  const countText=()=>{$('curation-count').textContent=field.value.length+' / '+curationLimit+'文字'};
+  field.addEventListener('input',countText);
+  countText();
 }
 function records(list){
   return list.map(o=>record(o,true)).join('')||'<div class="box">該当するご予約はございません。</div>';
@@ -1379,6 +1388,7 @@ function readStaffFields(c){
   if(['product','addItem','addFlavor'].includes(c.op)){
     if(!$('prompt').reportValidity())return false;
     Object.assign(c,{price:Number($('price').value),on:$('on').checked,from:$('from').value,to:$('to').value});
+    c.curation=$('curation').value;
     c.food=Object.fromEntries(foodFields.map(([key])=>[key,$(key).value]));
     if(c.op==='addItem')c.item=$('item').value;
     if(c.op!=='product')c.flavor=$('flavor').value;
@@ -1484,7 +1494,7 @@ function render(top=false){
   ${remote?.staffPage?'':nav([['shop','ご予約'],['mine','ご予約一覧'],...(page==='admin'?[['admin','店舗管理']]:[])],page,'page')}</header>
   ${persist?'':'<p class="warning">この環境では内容を保存できません。画面を閉じると入力内容が消えますので、ご注意ください。</p>'}
   <main>${page==='shop'?shopPage():page==='mine'?historyPage():adminPage()}</main></div>`;
-  if(page==='shop')labelQuantities();
+  if(page==='shop')prepareChoices();
   remote?.status();
   if(top)window.scrollTo(0,0);
 }
