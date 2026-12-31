@@ -308,7 +308,12 @@ nav button{min-height:44px}
   }
   body>header::after {
     content:""; position:absolute; left:calc(var(--edge) + 8px); top:calc(50% - 10px);
-    box-sizing:border-box; width:21px; height:21px; border:2px solid #fff; border-radius:95% 0 95% 0; background:linear-gradient(135deg,transparent 46%,white 47% 53%,transparent 54%);
+    box-sizing:border-box; width:21px; height:21px; background:
+      radial-gradient(circle at 0 100%,white 68%,transparent 72%) left top,
+      radial-gradient(circle at 100% 100%,#eec28b 68%,transparent 72%) right top,
+      radial-gradient(circle at 100% 0,white 68%,transparent 72%) left bottom,
+      radial-gradient(circle at 0 0,white 68%,transparent 72%) right bottom;
+    background-size:10px 10px; background-repeat:no-repeat;
   }
   body>header small { font-size:9px; color:var(--muted); letter-spacing:.08em; line-height:1.4 }
   body>header h1 { margin:0; font-size:20px; line-height:1.35; letter-spacing:-.035em; grid-column:1 }
@@ -322,12 +327,12 @@ nav button{min-height:44px}
   .sync-row #status { font-size:13px; margin:0; line-height:1.6 }
   .sync-row #refresh { background:#fff; border-color:#bbcfc4; min-height:42px; border-radius:10px; font-size:12px; color:var(--teal); padding:8px 12px }
   .sync-row+.status-resolution { margin:10px 0 16px }
-  /* 月や残数を表さない茶葉の挿絵。補足と日時は狭い画面でも切り捨てない。 */
+  /* 月や残数を表さない仮の図形。補足と日時は狭い画面でも切り捨てない。 */
   #stock-summary {
     position:relative; overflow:hidden; background:linear-gradient(115deg,#153f3d,#35675c);
     border-radius:17px; padding:20px; color:#fffefa; margin:0 0 16px;
   }
-  #stock-summary .tea-sprig { position:absolute; width:auto; right:12px; bottom:-3px; height:100%; max-width:36%; pointer-events:none }
+  #stock-summary .stock-art { position:absolute; width:auto; right:0; bottom:0; height:100%; max-width:36%; pointer-events:none }
   #stock-summary .section-heading { display:block; margin:0 }
   #stock-summary .eyebrow { font-size:11px; color:#d4e8d9; font-weight:600; letter-spacing:.14em; margin:0 0 5px }
   #stock-summary h2 { font-size:clamp(18px,5.3vw,27px); line-height:1.5; letter-spacing:.01em; color:inherit }
@@ -386,7 +391,7 @@ nav button{min-height:44px}
   #stock-workspaces h2,main>section:not(#stock) h2 { font-size:21px; line-height:1.4; margin-bottom:6px }
   #stock-workspaces button,#receiving button { min-height:44px }
   @media(max-width:599px){
-    #stock-summary .tea-sprig { width:100px; height:auto; top:0; right:0 }
+    #stock-summary .stock-art { width:100px; height:auto; top:0; right:0 }
     #stock-summary #as-of:not(:empty) { max-width:none; font-weight:400 }
     body>header p { max-width:11em; font-size:11px }
     #stock-summary { padding:17px 16px }
@@ -394,7 +399,7 @@ nav button{min-height:44px}
   @media(max-width:379px){
     body>header { grid-template-columns:minmax(0,1fr); gap:2px }
     body>header p { grid-area:auto; text-align:left; max-width:none }
-    #stock-summary .tea-sprig { width:72px }
+    #stock-summary .stock-art { width:72px }
     body>nav { padding-inline:4px; gap:1px }
   }
   @media(min-width:800px){
@@ -405,3 +410,4 @@ nav button{min-height:44px}
     body>nav button[data-tab] { flex-direction:row; gap:9px; min-height:50px; font-size:14px }
   }
 }
+@media print { .stock-art { display:none } }

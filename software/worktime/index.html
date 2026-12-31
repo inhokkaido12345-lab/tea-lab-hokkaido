@@ -34,7 +34,7 @@
     GAS HtmlServiceのiframe sandboxを避けるのが今回の重要な設計変更。
   -->
 
-  <link rel="stylesheet" href="/workforce/fonts/ibm-plex-sans-jp.css?v=1"><link rel="stylesheet" href="/workforce/app.css?v=20261231-alpine1">
+  <link rel="stylesheet" href="/workforce/fonts/ibm-plex-sans-jp.css?v=1"><link rel="stylesheet" href="/workforce/app.css?v=20261231-forms2">
 <link rel="stylesheet" href="/workforce/schedule.css?v=20261201-publish-wait2">
 </head>
 <body class="home-page schedule-host-page"><div class="app">
@@ -45,7 +45,16 @@
 <!-- 打刻の画面: wrapperの表示はlayout、section/各ボタンの許可は既存controller。
      列の左右/順序はCSS Gridから調整し、ボタンのhidden/disabledをデザインで外さない。 -->
 <div id="employee-work-panel" data-workforce-pane="employee" role="tabpanel" aria-labelledby="employee-tab"><div class="punch-grid"><section id="punch-section" class="punch-card" hidden>
-      <div class="time-landscape"><div class="status-row"><span class="status-chip">本人の打刻</span><span id="display-date" class="subtle"></span></div><h1>出退勤を記録</h1><p id="display-clock" class="clock">--:--</p><p class="clock-caption">現在時刻・日本時間（表示用）</p></div>
+      <div class="time-landscape"><div class="status-row"><span class="status-chip">本人の打刻</span><span id="display-date" class="subtle"></span></div><h1>出退勤を記録</h1><p id="display-clock" class="clock">--:--</p><p class="clock-caption">現在時刻・日本時間（表示用）</p>
+        <!-- 仮の装飾。自作の絵に替えるときはこのSVGの中身だけを差し替える。横長の400×80、下端に合わせる。 -->
+        <svg class="clock-art" viewBox="0 0 400 80" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <path fill="#80ab98" d="M0 21C100 21 113 80 220 80H0Z"/>
+          <path fill="#eec28b" d="M235 80A110 76 0 0 1 345 4V80Z"/>
+          <path fill="#5b8c7e" d="M75 80C176 80 229 20 400 20V80Z"/>
+          <path fill="#376b60" d="M0 47C114 47 179 84 286 45Q351 22 400 57V80H0Z"/>
+          <path fill="#153f3d" d="M0 63C184 105 239 25 400 68V80H0Z"/>
+        </svg>
+      </div>
 
       <p id="punch-receipt" class="detail" role="status" aria-live="polite" hidden></p>
       <div id="punch-status" class="detail" role="status" aria-live="polite">未確認</div>

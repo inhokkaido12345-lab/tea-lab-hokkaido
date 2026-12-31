@@ -16,7 +16,7 @@
 })();
 </script>
 <title>TLH Inventory｜在庫・発注管理</title>
-<link rel="stylesheet" href="style.css?v=3f149bb9ee0e"><!-- 端末判定で認証経路を変えない。本人確認後のHTMLも同じ版のスクリプトを使う。 -->
+<link rel="stylesheet" href="style.css?v=c36e33d4c5c6"><!-- 端末判定で認証経路を変えない。本人確認後のHTMLも同じ版のスクリプトを使う。 -->
 <script>window.TlhInventoryEntryMode=Object.freeze({sameTab:true});</script>
 <script src="load-timing.js?v=b5ad81b15026" defer></script>
 <script src="config.js?v=b5ad81b15026" defer></script>
@@ -61,7 +61,13 @@
 <section id="stock">
 <div id="stock-summary">
 <!-- 装飾は通信のない図形。品目数や警告は変更せず、アプリ本体が更新する。 -->
-<svg class="tea-sprig" aria-hidden="true" focusable="false" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 150 170' ><path d='M150 190Q71 126 55 43M113 151Q101 116 124 70M87 115Q47 103 14 60' fill='none' stroke='#dfcc98' stroke-width='2'/><g transform='translate(75 98) rotate(-65) scale(0.95)'><path fill='#739d83' d='M0 0Q-23-32 1-74Q26-44 0 0Z'/><path d='M0-1Q6-40 1-70M2-15l-11-17M3-26l9-16M3-37l-9-13' fill='none' stroke='#efead2' stroke-width='1.2' opacity='.75'/></g><g transform='translate(91 118) rotate(-103) scale(1)'><path fill='#9fb090' d='M0 0Q-23-32 1-74Q26-44 0 0Z'/><path d='M0-1Q6-40 1-70M2-15l-11-17M3-26l9-16M3-37l-9-13' fill='none' stroke='#efead2' stroke-width='1.2' opacity='.75'/></g><g transform='translate(63 73) rotate(-29) scale(0.91)'><path fill='#a5b496' d='M0 0Q-23-32 1-74Q26-44 0 0Z'/><path d='M0-1Q6-40 1-70M2-15l-11-17M3-26l9-16M3-37l-9-13' fill='none' stroke='#efead2' stroke-width='1.2' opacity='.75'/></g><g transform='translate(64 76) rotate(17) scale(0.98)'><path fill='#72a18e' d='M0 0Q-23-32 1-74Q26-44 0 0Z'/><path d='M0-1Q6-40 1-70M2-15l-11-17M3-26l9-16M3-37l-9-13' fill='none' stroke='#efead2' stroke-width='1.2' opacity='.75'/></g><g transform='translate(109 129) rotate(16) scale(1.4)'><path fill='#5a9385' d='M0 0Q-23-32 1-74Q26-44 0 0Z'/><path d='M0-1Q6-40 1-70M2-15l-11-17M3-26l9-16M3-37l-9-13' fill='none' stroke='#efead2' stroke-width='1.2' opacity='.75'/></g><g transform='translate(121 153) rotate(-69) scale(1.25)'><path fill='#568778' d='M0 0Q-23-32 1-74Q26-44 0 0Z'/><path d='M0-1Q6-40 1-70M2-15l-11-17M3-26l9-16M3-37l-9-13' fill='none' stroke='#efead2' stroke-width='1.2' opacity='.75'/></g><g transform='translate(128 163) rotate(30) scale(1.1)'><path fill='#a4b28f' d='M0 0Q-23-32 1-74Q26-44 0 0Z'/><path d='M0-1Q6-40 1-70M2-15l-11-17M3-26l9-16M3-37l-9-13' fill='none' stroke='#efead2' stroke-width='1.2' opacity='.75'/></g><g transform='translate(84 106) rotate(4) scale(0.85)'><path fill='#97b39c' d='M0 0Q-23-32 1-74Q26-44 0 0Z'/><path d='M0-1Q6-40 1-70M2-15l-11-17M3-26l9-16M3-37l-9-13' fill='none' stroke='#efead2' stroke-width='1.2' opacity='.75'/></g><g fill='#edbc79'><circle cx='63' cy='84' r='5'/><circle cx='53' cy='88' r='4'/><circle cx='119' cy='132' r='6'/></g></svg>
+<!-- 仮の装飾。自作の絵に替えるときはこのSVGの中身だけを差し替える。縦長の150×170、左は見出し用に空ける。 -->
+<svg class="stock-art" viewBox="0 0 150 170" aria-hidden="true" focusable="false">
+  <path fill="#98b9a3" d="M32 19a71 71 0 0 1 71 71H32Z"/>
+  <path fill="#eec28b" d="M110 83a49 49 0 0 1 49-49v49Z"/>
+  <path fill="#507f73" d="M32 97h71v71a71 71 0 0 1-71-71Z"/>
+  <path fill="#79a994" d="M110 160V90h70a70 70 0 0 1-70 70Z"/>
+</svg>
 <div class="section-heading"><div><p class="eyebrow">01 / STOCK</p><h2>在庫と発注の見通し</h2></div><span class="muted">推定値は棚卸で補正</span></div>
 <div id="overview" class="overview" aria-label="在庫の概況"></div>
 <p id="as-of" class="muted" aria-live="polite"></p></div>
