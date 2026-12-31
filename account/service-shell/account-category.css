@@ -1,18 +1,18 @@
 /* Preserve every existing controller/DOM node; only category presentation changes. */
-.account-category-shell .account-tabs { position:static; transform:none; left:auto; bottom:auto; width:100%; border-top:0; backdrop-filter:none; display:flex; flex-wrap:wrap; gap:6px; padding:8px 0; background:transparent; box-shadow:none; }
-.account-category-shell .account-tabs button { flex:1 1 140px; min-height:48px; background:transparent; color:#2f5452; border:0; border-radius:24px; text-align:left; font-size:16px; line-height:1.5; }
-.account-category-shell .account-tabs button[aria-selected="true"] { background:#dce9e5; font-weight:700; }
-.account-category-shell .account-tabs button[aria-disabled="true"] { color:#66756e; opacity:.7; }
+.account-category-shell .account-tabs { position:static; transform:none; left:auto; bottom:auto; width:100%; border-top:0; backdrop-filter:none; display:flex; flex-wrap:wrap; gap:3px; padding:5px; background:#e4ebe5; border-radius:14px; box-shadow:none; }
+.account-category-shell .account-tabs button { flex:1 1 140px; min-height:48px; background:transparent; color:#2f5452; border:0; border-radius:10px; padding:8px 12px; text-align:left; font-size:15px; line-height:1.5; }
+.account-category-shell .account-tabs button[aria-selected="true"] { background:var(--tlh-green); color:white; font-weight:700; }
+.account-category-shell .account-tabs button[aria-disabled="true"] { color:#52645d; opacity:1; }
 @media(min-width:1000px) {
- .account-category-shell main { max-width:1120px; padding-left:240px; position:relative; }
- .account-category-shell .account-tabs { position:absolute; left:0; top:0; width:220px; flex-direction:column; }
+ .account-category-shell main { max-width:1120px; position:relative; }
+ .account-category-shell .account-tabs { position:absolute; left:var(--tlh-inset); top:var(--tlh-inset); width:220px; flex-direction:column; }
  .account-category-shell .account-tabs button { flex:0 0 auto; width:100%; }
 }
 .account-category-shell .service-management * { box-sizing:border-box; }
 .account-category-shell [hidden] { display:none!important; }
 
 #account-mobile-category { display:none; }
-@media(max-width:680px){.account-category-shell .account-tabs{display:none;}#account-mobile-category{display:block;width:100%;min-height:48px;padding:10px 14px;border:1px solid #7c908e;border-radius:20px;background:#fff;font:inherit;margin-bottom:16px;}}
+@media(max-width:680px){.account-category-shell .account-tabs{display:none;}#account-mobile-category{display:block;width:100%;min-height:48px;padding:10px 14px;border:1px solid #b3ccc1;border-radius:11px;color:#1e554d;background:#fff;font:inherit;font-weight:600;margin-bottom:16px;}}
 .account-category-shell .service-pager button { width:auto; flex:0 0 auto; margin:0; }
 .account-category-shell .service-pager span { white-space:nowrap; flex-shrink:0; }
 .account-category-shell .service-pager { flex-wrap:wrap; }
@@ -31,3 +31,47 @@
 /* Procedure DOM order is intentional; do not inherit registry-list button order. */
 .workflow-panel > [role=status],.workflow-panel > button { order:0; }
 .workflow-panel > .workflow-secondary { order:3; }
+
+/* ログイン前は中央に一枚。管理メニュー表示時だけ左のナビゲーション幅を確保する。 */
+.account-category-shell main { padding: var(--tlh-inset); }
+.account-category-shell main:not(:has(#account-tools:not([hidden]))) { max-width: 640px; }
+.account-category-shell section { border-color: var(--tlh-line); border-radius: 18px; background: #fff; }
+.account-category-shell section:not(.tlh-entry) { padding: var(--tlh-inset); }
+.account-category-shell :is(input,textarea,select) { border-radius: 9px; border-color: #91aaa1; }
+.account-category-shell h2:not(#login-heading) { line-height: 1.5; margin: 0 0 12px; font-size: 19px; }
+.account-category-shell :is(summary,label) { color: #204a45; font-weight: 600; }
+.account-category-shell :is(button,.activation-primary-link) { border-radius: 10px; font-weight: 600; }
+.account-category-shell button:not([class],[role=tab]) { background: var(--tlh-green); }
+.account-category-shell #account-status { border-top: 1px solid var(--tlh-line); margin: 18px 0 0; padding-top: 14px; font-size: 14px; color: #475e59; }
+.account-category-shell #account-status:empty { border: none; margin: 0; padding: 0; }
+.account-category-shell footer { text-align: center; font-size: 11px; color: #536b64; padding-top: 0; }
+#account-login-section[data-authenticated=true] { padding: 0; margin-bottom: 16px; }
+#account-login-section[data-authenticated=true] .tlh-banner { display: none; }
+#account-login-section[data-authenticated=true] .tlh-entry-body {
+  background: linear-gradient(112deg, #153d3b, #32655b);
+  border-radius: 17px;
+  padding-block: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+#account-login-section[data-authenticated=true] #account-status { color: #fff; font-size: 15px; padding: 0; border: 0; margin: 0 auto 0 0; }
+#account-login-section[data-authenticated=true] #account-reload { color: #fff1d7; font-size: 14px; text-underline-offset: 4px; }
+@media(min-width:1000px) {
+  .account-category-shell main:has(#account-tools:not([hidden])) { padding-left: 264px; }
+}
+/* 利用開始コードの入力欄を広くする。fieldset は一括無効化に必要なので枠だけ外す。 */
+#activation-lock { margin: 0; padding: 0; border: 0; }
+#activation-code-help { font-size: 14px; color: #405b57; margin: 0 0 16px; }
+#activation-code { margin: 6px 0; font-weight: 400; }
+#activation-claim, #account-create { width: 100%; margin-right: 0; min-height: 50px; }
+#account-request-entry { width: 100%; margin: 0; padding: 8px 0; font-size: 14px; text-underline-offset: 4px; }
+#activation-lock p:empty, #activation-lock p:has(> #activation-open[hidden]:only-child) { margin: 0; }
+.account-category-shell main > details, #account-tools > details {
+  background: #fffefa;
+  border: 1px solid var(--tlh-line);
+  border-radius: 14px;
+  padding: 0 var(--tlh-inset);
+}
+.account-category-shell summary { padding: 12px 0; }

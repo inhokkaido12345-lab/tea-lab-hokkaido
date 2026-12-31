@@ -6,40 +6,86 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>TLH Device｜在庫端末管理</title>
+<link rel="stylesheet" href="/workforce/fonts/ibm-plex-sans-jp.css">
+<link rel="stylesheet" href="/account/service-shell/tlh-family.css">
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#f4f0e9;color:#222d2b;font:16px/1.75 system-ui,sans-serif}
-main{max-width:640px;padding:clamp(25px,7vh,74px) 20px 40px;margin:auto}
-header{display:flex;align-items:center;gap:12px;color:#355853;font-size:12px;letter-spacing:.15em}
-svg{width:25px;height:32px;flex:none}
-h1{font-weight:600;letter-spacing:-.04em;line-height:1.25;font-size:clamp(37px,8vw,50px);margin:26px 0 6px}
-h2{font-size:21px;margin:0 0 8px}p{margin:0 0 20px}
-section{background:#fffdf9;padding:clamp(18px,4vw,30px);border-radius:15px;border:1px solid #d5d9d1;margin-top:30px}
-a,summary{color:#235552;font-weight:600;text-underline-offset:4px}
-.open,nav a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;text-decoration:none}
-.open{padding:13px 18px;background:#285650;border-radius:9px;color:white}
-.open:hover{background:#173e3b}
-details{margin-top:20px;font-size:15px}
-summary{cursor:pointer;padding:6px 0}details p{margin:10px 0}
-nav{margin:24px 4px}nav a{padding:10px 0;border-bottom:1px solid #ced5ce}
-nav a span{font-size:14px;color:#4c615d;font-weight:400;text-align:right}
-a:focus-visible,summary:focus-visible{outline:3px solid #ba7a3b;outline-offset:4px}
+* { box-sizing: border-box; }
+:root { --tlh-width: 700px; }
+body { margin: 0; }
+main { max-width: var(--tlh-width); padding: var(--tlh-inset); margin: auto; }
+p { margin: 0 0 18px; font-size: 15px; }
+a, summary { color: var(--tlh-green); font-weight: 600; text-underline-offset: 4px; }
+details { margin-top: 18px; border-top: 1px solid var(--tlh-line); font-size: 14px; }
+summary { cursor: pointer; padding: 14px 0 0; }
+details p { margin: 12px 0 0; font-size: inherit; }
+nav { margin: 24px 0; }
+nav h2 { font-size: 15px; margin: 0 0 10px 2px; color: #445d56; }
+nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  margin: 10px 0;
+  background: #fffefa;
+  border: 1px solid var(--tlh-line);
+  border-radius: 14px;
+  text-decoration: none;
+  line-height: 1.55;
+}
+nav a:hover { border-color: #7c9a8e; }
+nav a::after { content: ""; width: 8px; height: 8px; border: solid var(--tlh-green); border-width: 2px 2px 0 0; transform: rotate(45deg); margin: 0 4px 0 auto; flex: none; }
+nav a small { display: block; color: #50655f; font-size: 13px; font-weight: 400; }
+a:focus-visible, summary:focus-visible { outline: 3px solid #913f33; outline-offset: 4px; }
 </style>
 </head>
-<body><main>
-<header><svg viewBox="0 0 24 32" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="1" width="20" height="30" rx="4"/><path d="M9 27h6M7 15l3.5 3.5L17 12"/></svg>TEA LABORATORY HOKKAIDO</header>
-<h1>TLH Device</h1>
-<p>在庫管理に使う店舗のiPadを登録・管理します。</p>
-<section>
-<h2>端末管理</h2>
-<p>登録コードの発行、個人PINの設定、端末の利用停止ができます。所有者のGoogle Workspaceアカウントで開いてください。</p>
+<body>
+<header class="tlh-header"><div class="tlh-brand">
+  <svg class="tlh-mark" aria-hidden="true" viewBox="0 0 40 40" fill="none" stroke="#fffefa" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="10" y="6" width="20" height="28" rx="4"/><path d="M18 29h4"/>
+    <path d="m15 18 3.5 3.5 6.5-7" stroke="#f3c383"/>
+  </svg>
+  <div><small>TEA LABORATORY HOKKAIDO</small><h1>TLH Device</h1></div>
+  <p>所有者用</p>
+</div></header>
+<main>
+<section class="tlh-entry">
+<div class="tlh-banner">
+  <span class="tlh-kicker">TLH Inventory</span>
+  <h2>店舗の端末管理</h2>
+  <svg viewBox="0 0 144 148" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+    <circle cx="112" cy="98" r="86" fill="#48786c"/>
+    <rect x="72" y="26" width="97" height="135" rx="14" fill="#82af9b"/>
+    <rect x="22" y="52" width="86" height="115" rx="12" fill="#cadfc7"/>
+    <path d="M22 148a86 86 0 0 1 86-86v86" fill="#a2c6ae"/>
+    <path d="M22 148a86 86 0 0 1 86 0" fill="#78a892"/>
+    <circle cx="103" cy="99" r="29" fill="#f3c383"/>
+    <path d="m90 99 9 9 17-19" fill="none" stroke="#214e48" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+</div>
+<div class="tlh-entry-body">
+<p>在庫管理に使う店舗のiPadを登録・管理します。登録コードの発行、個人PINの設定、端末の利用停止ができます。</p>
+<p>所有者のGoogle Workspaceアカウントで開いてください。</p>
 <!-- Googleのアカウント番号はブラウザごとに異なる。所有者限定のWorkspace URLを使い、権限はGASでも再確認する。 -->
-<a class="open" href="https://script.google.com/a/macros/tealabhokkaido.com/s/AKfycby9wP8wEhvmMmC3em8uYiJcEhSknTnb3XXkjIG1F7AHWfqam5pbdppTPMspE4ri_0OS/exec?action=tlhDevice" target="_blank" rel="noopener noreferrer">管理画面を開く <span aria-hidden="true">↗</span></a>
+<a class="open tlh-action" href="https://script.google.com/a/macros/tealabhokkaido.com/s/AKfycby9wP8wEhvmMmC3em8uYiJcEhSknTnb3XXkjIG1F7AHWfqam5pbdppTPMspE4ri_0OS/exec?action=tlhDevice" target="_blank" rel="noopener noreferrer">管理画面を開く <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg></a>
 <details><summary>「ファイルを開くことができません」と出たとき</summary>
 <p>Googleに複数のアカウントでログインしている場合は、<a target="_blank" rel="noopener noreferrer" href="https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fscript.google.com%2Fa%2Fmacros%2Ftealabhokkaido.com%2Fs%2FAKfycby9wP8wEhvmMmC3em8uYiJcEhSknTnb3XXkjIG1F7AHWfqam5pbdppTPMspE4ri_0OS%2Fexec%3Faction%3DtlhDevice">アカウントを選び直す</a>から、在庫の所有者を選択してください。</p>
 <p>まだ開けない場合は、シークレットウィンドウで <strong>tealabhokkaido.com/device/</strong> を開き、所有者のアカウントだけでログインしてください。</p>
-</details></section>
+</details>
+</div></section>
 <nav aria-label="関連サービス">
-<a href="/account/">TLH Account<span>所属・在庫権限の変更　›</span></a>
-<a href="/software/inventory/">TLH Inventory<span>iPadで登録コードを入力　›</span></a>
+<h2>関連サービス</h2>
+<a href="/account/">
+  <svg class="tlh-mark" aria-hidden="true" viewBox="0 0 40 40" fill="none" stroke="#fffefa" stroke-width="2.5" stroke-linecap="round">
+    <circle cx="20" cy="14" r="6" stroke="#f3c383"/>
+    <path d="M8 31a12.25 9 0 0 1 24 0"/>
+  </svg>
+  <span>TLH Account<small>所属・在庫権限の変更</small></span>
+</a>
+<a href="/software/inventory/">
+  <svg class="tlh-mark" viewBox="0 0 40 40" aria-hidden="true">
+    <path d="M9 8a11 11 0 0 1 11 11H9zm0 12h11v11A11 11 0 0 1 9 20m12 0h11a11 11 0 0 1-11 11" fill="#fffefa"/>
+    <path d="M21 19A11 11 0 0 1 32 8v11" fill="#f3c383"/>
+  </svg>
+  <span>TLH Inventory<small>iPadで登録コードを入力</small></span>
+</a>
 </nav></main></body></html>

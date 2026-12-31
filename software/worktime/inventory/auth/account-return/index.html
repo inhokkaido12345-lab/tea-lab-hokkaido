@@ -39,17 +39,39 @@
 <script src="/account/service-shell/compatibility-launchers.js?v=633e5f797c56e013" defer></script>
 <script src="/account/service-shell/account-service-category.js?v=b8eae46280ba17d6" defer></script>
 <script src="/account/account.js?v=16696a3dd7f21873" defer></script>
-<link rel="stylesheet" href="/account/service-shell/management-layout.css?v=1bd281c95519e8b4"><link rel="stylesheet" href="/account/service-shell/account-category.css?v=9b9a2043d6e036cb">
+<link rel="stylesheet" href="/account/service-shell/management-layout.css?v=1bd281c95519e8b4"><link rel="stylesheet" href="/account/service-shell/account-category.css?v=27111e465b5d9e3f">
+<link rel="stylesheet" href="/account/service-shell/tlh-family.css?v=2c446a23a782ecf6">
 <style>body[data-account-auth-return] > :not(#account-auth-shell),body:not([data-account-auth-return]) #account-auth-shell{display:none!important}</style>
 </head>
-<body class="account-category-shell" data-account-auth-return><section id="account-auth-shell"><h1>TLHアカウントのLINE本人確認</h1><p id="account-auth-status" role="status">LINEで本人確認しています…</p><a id="account-auth-back" href="/account/">元の画面へ戻る</a></section><header><a href="/">TEA LABORATORY HOKKAIDO</a><h1>TLH Account</h1><p>アプリ共通のアカウント</p></header>
+<body class="account-category-shell" data-account-auth-return><section id="account-auth-shell"><h1>TLHアカウントのLINE本人確認</h1><p id="account-auth-status" role="status">LINEで本人確認しています…</p><a id="account-auth-back" href="/account/">元の画面へ戻る</a></section>
+<header class="tlh-header"><div class="tlh-brand">
+  <svg class="tlh-mark" aria-hidden="true" viewBox="0 0 40 40" fill="none" stroke="#fffefa" stroke-width="2.5" stroke-linecap="round">
+    <circle cx="20" cy="14" r="6" stroke="#f3c383"/>
+    <path d="M8 31a12.25 9 0 0 1 24 0"/>
+  </svg>
+  <div><a href="/">TEA LABORATORY HOKKAIDO</a><h1>TLH Account</h1></div>
+  <p>登録・権限確認</p>
+</div></header>
 <main>
-<section id="account-login-section" aria-labelledby="login-heading"><h2 id="login-heading">LINEで本人確認</h2>
+<section id="account-login-section" aria-labelledby="login-heading" class="tlh-entry">
+<div class="tlh-banner">
+  <span class="tlh-kicker">共通アカウント</span>
+  <h2 id="login-heading">LINEで本人確認</h2>
+  <svg viewBox="0 0 144 148" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+    <circle cx="111" cy="70" r="60" fill="#48786c"/>
+    <circle cx="116" cy="62" r="22" fill="#8fb9a6"/>
+    <path d="M70 148v-10a47 47 0 0 1 94 0v10" fill="#77a793"/>
+    <circle cx="59" cy="70" r="30" fill="#f1c386"/>
+    <path d="M0 148a59 43 0 0 1 118 0" fill="#dfefd0" fill-opacity=".84"/>
+  </svg>
+</div>
+<div class="tlh-entry-body">
 <p id="account-login-intro">TLH共通アカウントの登録状態と、店舗アプリの利用権限を確認する画面です。まずLINEで本人確認してください。</p>
-<button id="account-login" type="button">LINEでアカウントを確認</button>
+<button id="account-login" type="button" class="tlh-action">LINEでアカウントを確認<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 10h15m-6-6 6 6-6 6"/></svg></button>
 <p id="account-status" role="status" aria-live="polite">ログインすると、自分の登録情報を確認できます。</p>
 <button id="account-read-retry" type="button" hidden>登録状態を再読込</button>
-<a id="account-reload" href="/account/" hidden>本人確認をやり直す</a></section>
+<a id="account-reload" href="/account/" hidden>本人確認をやり直す</a>
+</div></section>
 <section id="account-personal-ready" hidden aria-label="個人利用の次の手順"><p>アカウントの登録を確認しました。</p><a id="account-personal-return" class="activation-primary-link">アプリへ戻る</a><p>戻ったアプリで同じLINEの本人確認を行い、個人利用を始めてください。アカウント登録だけでは業務権限は付きません。</p></section>
 <div id="account-tools" hidden>
 <select id="account-mobile-category" aria-label="表示する項目"><option value="self">アカウント基本情報</option><option value="services">サービス管理</option><option value="manage">店舗管理</option><option value="company">社内管理</option><option value="platform">TLH管理</option></select><nav aria-label="アカウントの管理範囲" role="tablist" class="account-tabs"><button id="account-tab-self" type="button" role="tab" aria-selected="true">アカウント基本情報</button><button id="account-tab-services" type="button" role="tab" aria-selected="false">サービス管理</button><button id="account-tab-manage" type="button" role="tab" aria-selected="false">店舗管理</button><button id="account-tab-company" type="button" role="tab" aria-selected="false">社内管理</button><button id="account-tab-platform" type="button" role="tab" aria-selected="false">TLH管理</button></nav><p id="account-tabs-status" role="status"></p>
