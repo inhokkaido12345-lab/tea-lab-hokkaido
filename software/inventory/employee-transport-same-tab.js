@@ -4,7 +4,7 @@
  * 概念: bearer authentication / signed message / per-request correlation。
  * 初歩: iframeはPOST結果の受信窓、nonceは要求の目印。どちらも従業員権限ではない。
  * 改造: 固定URL/型/署名順はemployee-bridgeと拒否試験を同期。別サイトへtokenを送らない。
- * 秘密: token/鍵/結果はページ内だけ。URL/Storage/console/キャッシュへ保存しない。
+ * 秘密: 個人token・PIN・解錠情報は永続化しない。端末の署名鍵だけはtlh-device.jsがIndexedDBに保持。
  * 検証: transport模擬試験→GitHub CI→外部ブラウザーで本人READ/停止者拒否/ホーム追加。
  */
 (function(global) {

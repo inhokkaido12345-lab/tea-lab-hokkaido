@@ -79,7 +79,16 @@ function transitFor(service,key){
  }
  if(!returning&&allowedEntry.has(global.location.pathname))document.addEventListener('DOMContentLoaded',()=>{
   const login=document.getElementById('line-login');
-  if(login&&!login.hidden&&global.TlhInventory?.sameTabVersion===1)offerLineInventory(login);
+  if(!login||global.TlhInventory?.sameTabVersion!==1)return;
+  // IndexedDBの端末確認はDOMContentLoadedより遅いことがある。
+  // LINE入口が実際に表示された時に一度だけ案内を付け、登録済み端末には出さない。
+  if(!login.hidden)return offerLineInventory(login);
+  if(typeof MutationObserver==='undefined')return;
+  const observer=new MutationObserver(()=>{
+   if(login.hidden)return;
+   observer.disconnect();offerLineInventory(login);
+  });
+  observer.observe(login,{attributes:true,attributeFilter:['hidden']});
  },{once:true});
  let token=null,stopped=false,reauthenticate=false,started=false,resumed=null;
  const removeIntent=(nonce)=>{try{
