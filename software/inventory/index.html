@@ -32,12 +32,12 @@
 #tlh-device input,#tlh-device select,.td-locked #tlh-device button{width:100%}
 #tlh-device p:empty{display:none}
 #tlh-device h2{font-size:1.35rem;overflow-wrap:anywhere}
-.td-mode .inventory-entry,.td-mode .entry-login,.td-locked main>:not(#tlh-device):not(iframe),.td-locked nav{display:none!important}
+.td-mode .inventory-entry,.td-mode .entry-login,.td-locked main>:not(#tlh-device):not(iframe):not(#inventory-help),.td-locked nav{display:none!important}
 .td-locked #tlh-device{max-width:460px;margin:26px auto}
 .td-locked #tlh-device button:first-of-type{background:#28544f;color:white}
 </style>
 <script src="app-same-tab.js?v=b5ad81b15026" defer></script>
-<script>(()=>{document.addEventListener("DOMContentLoaded",()=>{if(window.TlhInventoryLogin?.sameTabVersion===1&&window.TlhInventory?.sameTabVersion===1)return;const login=document.getElementById("line-login");if(login){login.hidden=true;login.disabled=true;login.onclick=null;}const notice=document.getElementById("inventory-auth-status")||document.getElementById("status");if(notice)notice.textContent="在庫画面を開き直してください。LINE本人確認の準備ができていません。";},{once:true});})();</script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2F5452"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TLH Inventory"><link rel="apple-touch-icon" href="/workforce/icons/app-192.png"></head>
+<script>(()=>{document.addEventListener("DOMContentLoaded",()=>{if(window.TlhInventoryLogin?.sameTabVersion===1&&window.TlhInventory?.sameTabVersion===1)return;const login=document.getElementById("line-login");if(login){login.hidden=true;login.disabled=true;login.onclick=null;}const notice=document.getElementById("inventory-auth-status")||document.getElementById("status");if(notice)notice.textContent="在庫画面を開き直してください。LINE本人確認の準備ができていません。";},{once:true});})();</script><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#2F5452"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TLH Inventory"><link rel="apple-touch-icon" href="/workforce/icons/app-192.png"><script src="/software/inventory/guide.js?v=20261231a" defer></script></head>
 <body>
 <header><small>TEA LABORATORY HOKKAIDO</small><h1>TLH Inventory</h1><p>在庫・仕入品情報の管理</p></header>
 <main>
