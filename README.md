@@ -1521,6 +1521,8 @@ software/commerce/ はThe TEAのLINEから開く試験画面。店舗用は [予
 
 [The TEA ORDER](https://tealabhokkaido.com/software/commerce/) と[店舗用の予約台帳](https://tealabhokkaido.com/software/commerce/admin/) は、上から「The TEA」「ORDER」「COCONOSUSUKINO」の3行で構成するロゴをヘッダー左側に置く。ロゴの中で3行を中央揃えにして、操作ボタンは右側に置く。台帳のログイン案内・認証復帰先・ログイン後の画面も共通の透過画像 `/software/commerce/Order.png` を読み込み、ORDER の文字から背景を透かす。色を変えるときは TLH Commerce の `web/theme.css` で `.order-brand` の `--order-ink` を調整する。既定は本文と同じ濃茶（#362318）。原稿を更新する場合は `node scripts/build-order-logo.mjs "原本のパス"` で `web/Order.png` を作り、`web/brand.mjs` の画像寸法と代替テキストを確認する。営業用ファイルを再生成し、画像も同じ階層に公開する。
 
+商品のこだわりは[予約台帳](https://tealabhokkaido.com/software/commerce/admin/)の「商品設定」で味ごとに「編集」を押し、「キュレーション（任意）」に240文字以内で入力し「設定を保存」。新商品・味の追加時にも入力できる。写真の有無を問わず、次に注文画面を読み込むと価格と数量の下に表示される。3行に収まらない場合は「続きを読む」で全文を開ける。空欄で保存すると紹介文だけを消せる。原材料、アレルゲン、消費期限、保存方法は「商品情報」に記入する。紹介文は予約明細や通知には入らない。
+
 商品写真は[予約台帳](https://tealabhokkaido.com/software/commerce/admin/)の「商品設定」で、登録済みの味ごとに「写真を追加」を押し、正方形の範囲を確認して「写真を保存」。差し替えと削除は「写真を変更」から行う。JPEG・PNG・WebPに対応。予約サイトはスマホで72px、PCで96pxの写真を表示し、タップで拡大する。画像は予約専用のApps Scriptが別ファイルで管理する。商品の写真をこの公開リポジトリに追加する必要はない。実装更新時は非公開の TLH Commerce のREADMEに従い、サーバーの固定版を先に更新し、同じビルドで生成した予約画面と台帳を配置する。
 
 お客様用の `commerce.js` と店舗用の `admin/ledger.js` は内容が異なる。両者をコピーして使い回さず、店舗入口とログイン復帰先のHTMLは同じ版の `admin/ledger.js` を参照させる。画面の組み立てはTLH Commerceの `src/bundle.mjs`、日別製造数と承認後の見込みは `src/production.mjs` で管理する。公開サイトを更新してもGoogle側の処理は更新されない。

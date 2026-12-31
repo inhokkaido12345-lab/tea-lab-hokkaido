@@ -129,6 +129,8 @@ function contactText(o,body){
   ensure(heading&&content,'見出しとご連絡の本文をご入力ください。');
   return ['【'+heading+'】','The TEA　ココノススキノ店','予約番号 '+o.id,...times,'',content].join('\n');
 }
+// 注文時に照合する食品情報とは分け、紹介文の長さだけを画面とサーバーで共有する。
+const curationLimit=240;
 // 味ごとの保存名・表示名・文字数。空欄は未登録であり、アレルゲンなしを意味しない。
 const foodFields=[
   ['ingredients','原材料',500],['allergens','アレルゲン',160],
@@ -465,6 +467,18 @@ async function zoomPhoto(sku){
     img.src=next.src;status.hidden=true;
   }catch{status.textContent='拡大写真を読み込めませんでした。一覧用の写真を表示しています。'}
 }
+// 実際に3行からはみ出した場合だけ展開ボタンを出す。端末を回転した場合も再判定する。
+const fitCurations=typeof ResizeObserver==='undefined'?null:new ResizeObserver(entries=>{
+  for(const {target} of entries){
+    const toggle=target.nextElementSibling;
+    if(!target.isConnected||toggle.getAttribute('aria-expanded')==='true')continue;
+    toggle.hidden=target.scrollHeight<=target.clientHeight+1;
+  }
+});
+function curationText(p){
+  if(!p.curation)return '';
+  return `<div class="curation"><span id="story-${esc(p.sku)}">${esc(p.curation)}</span><button type="button" hidden aria-expanded="false" aria-controls="story-${esc(p.sku)}">続きを読む</button></div>`;
+}
 // Map は最初に登場した順を保つので、商品の並びは店舗の登録順と揃う。
 function choices(available){
   const groups=new Map();
@@ -474,7 +488,8 @@ function choices(available){
   }
   return [...groups].map(([title,variants])=>`<div class="category"><h2>${esc(title)}</h2>
     ${variants.map(p=>`<div class="choice${db.photos?.[p.sku]?' pictured':''}">${photoButton(p)}<div><strong>${esc(p.flavor)}</strong>${p.from||p.to?'<br><small class="warning">期間限定</small>':''}</div><span class="price">${yen(p.price)}</span>
-    <div class="step ${draft.qty[p.sku]?'filled':''}">${button('minus','−','',p.sku,!draft.qty[p.sku])}<input type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(title)} ${esc(p.flavor)}の数量" data-sku="${p.sku}" value="${draft.qty[p.sku]||0}">${button('plus','＋','',p.sku)}</div></div>`).join('')}</div>`).join('')||'<p class="category">あいにく、ご指定の日にご用意できるお菓子はございません。</p>';
+    <div class="step ${draft.qty[p.sku]?'filled':''}">${button('minus','−','',p.sku,!draft.qty[p.sku])}<input type="number" min="0" step="1" inputmode="numeric" aria-label="${esc(title)} ${esc(p.flavor)}の数量" data-sku="${p.sku}" value="${draft.qty[p.sku]||0}">${button('plus','＋','',p.sku)}</div>
+    ${curationText(p)}</div>`).join('')}</div>`).join('')||'<p class="category">あいにく、ご指定の日にご用意できるお菓子はございません。</p>';
 }
 function shopPage(){
   // 開店前のリンクから商品下書きや入力欄が見えないようにする。サーバーでも申請を拒否する。
@@ -509,11 +524,14 @@ function refreshCart(previous){
     if(db.preparing!==previous.preparing){fresh();render()}
     return;
   }
-  const menuChanged=JSON.stringify(previous.menu)!==JSON.stringify(db.menu);
+  // 紹介文だけの修正も一覧に反映する。金額の再確認は注文に関わる変更時だけ。
+  const orderTerms=menu=>JSON.stringify(menu.map(({curation,...terms})=>terms));
+  const menuChanged=orderTerms(previous.menu)!==orderTerms(db.menu);
+  const textChanged=db.menu.some((p,i)=>p.curation!==previous.menu[i]?.curation);
   const photosChanged=db.menu.some(p=>previous.photos?.[p.sku]?.rev!==db.photos?.[p.sku]?.rev);
   const datesChanged=JSON.stringify(previous.closures)!==JSON.stringify(db.closures)||
     earliestPickup(previous.now)!==earliestPickup(now)||previous.now.slice(0,10)!==now.slice(0,10);
-  if(!menuChanged&&!photosChanged&&!datesChanged&&previous.friend===db.friend&&previous.accepting===db.accepting)return;
+  if(!menuChanged&&!textChanged&&!photosChanged&&!datesChanged&&previous.friend===db.friend&&previous.accepting===db.accepting)return;
   const menu=menuForDay();
   $('friend-warning').hidden=db.friend;
   $('intake-warning').hidden=db.accepting!==false;
@@ -526,10 +544,10 @@ function refreshCart(previous){
   }
   const v={lines:selection()};
   $('summary').innerHTML=summary(v);
-  if(menuChanged||photosChanged||datesChanged){
+  if(menuChanged||textChanged||photosChanged||datesChanged){
     $('choices').innerHTML=menu.html;
     $('mini').innerHTML=miniCart(v);
-    labelQuantities();
+    prepareChoices();
     if(menuChanged)toast('商品情報が更新されました。ご注文内容と金額をお確かめください。');
   }
 }
@@ -543,7 +561,19 @@ function historyPage(){
   return guestHeading('ご予約一覧','<p>お受け取りの際は、店頭で予約番号とお名前をお知らせください。</p>')+
     `<section class="history">${mine.map(o=>record(o)).join('')||'<p>現在、ご予約はございません。</p>'}${button('new','新たに予約する','primary')}${privacyDetails()}</section>`;
 }
-function labelQuantities(){
+function prepareChoices(){
+  fitCurations?.disconnect();
+  if(fitCurations)document.querySelectorAll('.curation span').forEach(body=>{
+    const toggle=body.nextElementSibling;
+    body.classList.add('clipped');
+    fitCurations.observe(body);
+    toggle.addEventListener('click',()=>{
+      const clipped=body.classList.toggle('clipped');
+      toggle.setAttribute('aria-expanded',String(!clipped));
+      toggle.textContent=clipped?'続きを読む':'閉じる';
+      if(clipped)toggle.hidden=body.scrollHeight<=body.clientHeight+1;
+    });
+  });
   document.querySelectorAll('[data-sku]').forEach(el=>{
     const t=el.getAttribute('aria-label');
     el.previousElementSibling.setAttribute('aria-label',t+'を減らす');
@@ -705,7 +735,7 @@ function render(top=false){
   ${remote?.staffPage?'':nav([['shop','ご予約'],['mine','ご予約一覧'],...(page==='admin'?[['admin','店舗管理']]:[])],page,'page')}</header>
   ${persist?'':'<p class="warning">この環境では内容を保存できません。画面を閉じると入力内容が消えますので、ご注意ください。</p>'}
   <main>${page==='shop'?shopPage():page==='mine'?historyPage():adminPage()}</main></div>`;
-  if(page==='shop')labelQuantities();
+  if(page==='shop')prepareChoices();
   remote?.status();
   if(top)window.scrollTo(0,0);
 }
