@@ -143,7 +143,7 @@
         if(reply.code==='SCHEDULE_PERMISSION_REQUIRED')clear();finish();
         if(request.command==='sheetRead'&&reply.code==='SCHEDULE_INVALID'&&value){
           const format=value.inputIssues.filter(v=>v.kind==='WORK_FORMAT').map(v=>v.cell),rule=value.inputIssues.filter(v=>v.kind==='PLAN_RULE').map(v=>v.cell);
-          n.status.textContent='入力シートに修正が必要な箇所が'+value.issueCount+'件あります。'+(format.length?' 時刻の書式：'+format.join('、')+'。09:00-18:00/60 の形式で入力してください（最後は休憩分数）。':'')+(rule.length?' 勤務条件：'+rule.join('、')+'。出退勤の順序・勤務の重複・休憩分数・休暇との重複・備考の長さを確認してください。':'')+(value.issueCount>20?' 先頭20件を表示しています。':'')+' シートを直してから、もう一度「公開」を押してください。今回は取込み・公開していません。';
+          n.status.textContent='入力シートに修正が必要な箇所が'+value.issueCount+'件あります。'+(format.length?' 時刻の書式：'+format.join('、')+'。09:00-18:00/60 の形式で入力してください（最後は休憩分数）。休みは「公休」「希望休」「有給」「その他休暇」のいずれかです。':'')+(rule.length?' 勤務条件：'+rule.join('、')+'。出退勤の順序・勤務の重複・休憩分数・休暇との重複・備考の長さを確認してください。「希望休」は全日です。休暇詳細と矛盾していないか確認してください。':'')+(value.issueCount>20?' 先頭20件を表示しています。':'')+' シートを直してから、もう一度「公開」を押してください。今回は取込み・公開していません。';
         }else if(reply.code==='ENROLLMENT_BUSY'){
           // Lock未取得は開始前の拒否。直前の別操作まで未保存と断定せず、READ/保存を分けて案内する。
           n.status.textContent=READS.has(request.command)?(request.command==='sheetRead'?'差分確認の読取り':'最新状態の読取り')+'を開始できませんでした。別の処理がデータを保護中です。この操作では取込み・公開は行っていません。しばらく待って「再読み込み」を押し、表示後にもう一度公開を確認してください。':
@@ -170,7 +170,7 @@
       else if(request.command==='deadlineRange')n.status.textContent=expected.startDay+'〜'+expected.endDay+'の希望締切を '+new Date(expected.deadline).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo'})+'（日本時間）に設定しました。';
       else if(request.command==='review'){
         const approved=value.requests.find(r=>r.requestId===expected.requestId&&r.status==='APPROVED'&&r.payload.sheetPreference);
-        n.status.textContent=approved?(approved.payload.sheetPreference.conflict?'承認し、非公開備考へ希望休と【希望休と競合】を追記しました。既存シフトは残っています。スプレッドシートで調整してください。':'承認し、非公開備考へ希望休を追記しました。'):messages[reply.code];
+        n.status.textContent=approved?(approved.payload.sheetPreference.conflict?'承認し、非公開備考へ希望休と【希望休と競合】を追記しました。既存シフトは残っています。スプレッドシートで調整してください。':'承認し、非公開備考へ希望休を追記しました。×にする日は勤務欄に「希望休」と入力し、公開してください。'):messages[reply.code];
       }else n.status.textContent=snapshot?.halves.FIRST.inputMode!=='SHEET'?messages.SCHEDULE_SHEET_SOURCE_REQUIRED:messages[reply.code];
       if(!READS.has(request.command))options.onSaved?.();controls();
     });

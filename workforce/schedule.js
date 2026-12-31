@@ -18,7 +18,8 @@
   const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
   const iso=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
   const time=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-  function validPlan(p){return p&&date(p.day)&&Array.isArray(p.periods)&&p.periods.length<=10&&p.periods.every(q=>time(q.start)&&time(q.end)&&typeof q.endNextDay==='boolean'&&Number.isInteger(q.breakMinutes)&&q.breakMinutes>=0)&&Array.isArray(p.appointments)&&p.appointments.length<=20&&p.appointments.every(q=>text(q.title,200)&&text(q.location,200)&&(!q.start||time(q.start))&&(!q.end||time(q.end))&&typeof q.countsAsWork==='boolean')&&p.leave&&['NONE','PUBLIC_OFF','PAID','OTHER'].includes(p.leave.type)&&text(p.leave.note,500)&&text(p.note,1000)&&(p.publicNote===undefined||text(p.publicNote,1000));}
+  function validPlan(p){return p&&date(p.day)&&Array.isArray(p.periods)&&p.periods.length<=10&&p.periods.every(q=>time(q.start)&&time(q.end)&&typeof q.endNextDay==='boolean'&&Number.isInteger(q.breakMinutes)&&q.breakMinutes>=0)&&Array.isArray(p.appointments)&&p.appointments.length<=20&&p.appointments.every(q=>text(q.title,200)&&text(q.location,200)&&(!q.start||time(q.start))&&(!q.end||time(q.end))&&typeof q.countsAsWork==='boolean')&&p.leave&&['NONE','PUBLIC_OFF','PAID','OTHER'].includes(p.leave.type)&&text(p.leave.note,500)&&
+    (p.leave.requestedOff===undefined||p.leave.requestedOff===true&&p.leave.type==='PUBLIC_OFF'&&p.leave.unit==='DAY'&&p.leave.minutes===null&&!p.periods.length&&!p.appointments.some(a=>a.countsAsWork))&&text(p.note,1000)&&(p.publicNote===undefined||text(p.publicNote,1000));}
   function validate(s,month,admin,period){
     if(s?.inputMode!==undefined&&s.inputMode!=='SHEET')return false;
     if(period&&s?.period!==period)return false;
@@ -49,7 +50,7 @@
   // 希望休の承認と勤務の確定は別。競合しても既存勤務を削除せず、管理者が正本を調整する。
   function preferenceNotice(result){return result.conflict?
     '希望休を承認し、正本シートの非公開備考へ「希望休」「【希望休と競合】」を追記しました。既存のシフト・予定は残しています。スプレッドシートを開いて編集してください。':
-    '希望休を承認し、正本シートの非公開備考へ「希望休」を記入しました。勤務欄・確定シフトは変更していません。シフト作成時に確認してください。';}
+    '希望休を承認し、正本シートの非公開備考へ「希望休」を記入しました。勤務欄・確定シフトは変更していません。×にする日は勤務欄に「希望休」と入力し、公開してください。';}
   const random=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>v.toString(16).padStart(2,'0')).join('');
   function related(source,target){for(let i=0;source&&i<6;i++){if(source===target)return true;try{if(source.parent===source)break;source=source.parent;}catch(_e){break;}}return false;}
   /** 両半月を別々に検査し、同じ本人/月/役割/取得時刻の月暦だけ採用する。 */
@@ -148,7 +149,7 @@
     function planText(p){
       const work=p.periods.map(q=>q.start+'–'+q.end+(q.endNextDay?'（翌日）':'')+' / 休憩'+q.breakMinutes+'分').join('、');
       const leave={NONE:'勤務区間なし',PUBLIC_OFF:'公休・休み',PAID:'有給',OTHER:'その他休暇'}[p.leave.type];
-      const label=work?work+(p.leave.type==='PAID'?' / 有給':''):leave;
+      const label=work?work+(p.leave.type==='PAID'?' / 有給':''):p.leave.requestedOff?'希望休':leave;
       return label+(p.appointments.length?' / 用事: '+p.appointments.map(a=>a.title+' '+a.start+'–'+a.end+(a.countsAsWork?'（勤務に含む）':'（算入外）')).join('、'):'')+(p.publicNote?' / 全員公開: '+p.publicNote:'')+(p.note?' / 非公開メモ: '+p.note:'');}
     function base(source=requestSnapshot()){return{month:n.month.value,...(source?.period?{period:source.period}:n.scope.value?{period:n.scope.value}:{}),audience:options.audience,expectedMonthRevision:source.monthRevision};}
     function requestBase(command,r){return{...base(requestSnapshot(r.payload.plan.day)),requestId:r.requestId,expectedRequestRevision:r.revision};}
