@@ -16,7 +16,7 @@
 })();
 </script>
 <title>TLH Inventory｜在庫・発注管理</title>
-<link rel="stylesheet" href="/software/inventory/style.css?v=b5ad81b15026"><script src="/software/inventory/load-timing.js?v=b5ad81b15026" defer></script><script src="/software/inventory/config.js?v=b5ad81b15026" defer></script><script src="https://static.line-scdn.net/liff/edge/2/sdk.js" defer></script><script src="/account/staff-session.js?v=4923c387d36cb5cb" defer></script>
+<link rel="stylesheet" href="/software/inventory/style.css?v=959dcd290aba"><script src="/software/inventory/load-timing.js?v=b5ad81b15026" defer></script><script src="/software/inventory/config.js?v=b5ad81b15026" defer></script><script src="https://static.line-scdn.net/liff/edge/2/sdk.js" defer></script><script src="/account/staff-session.js?v=4923c387d36cb5cb" defer></script>
 <script src="/software/inventory/employee-login-same-tab.js?v=74b12fb57c11" defer></script><script src="/software/inventory/operation-recovery.js?v=b5ad81b15026" defer></script><script src="/software/inventory/employee-transport-same-tab.js?v=74b12fb57c11" defer></script><script src="/software/inventory/app-same-tab.js?v=b5ad81b15026" defer></script>
 <script>(()=>{document.addEventListener("DOMContentLoaded",()=>{if(window.TlhInventoryEntryMode?.sameTab===false)return;if(window.TlhInventoryLogin?.sameTabVersion===1&&window.TlhInventory?.sameTabVersion===1)return;const login=document.getElementById("line-login");if(login){login.hidden=true;login.disabled=true;login.onclick=null;}const notice=document.getElementById("inventory-auth-status")||document.getElementById("status");if(notice)notice.textContent="在庫画面を開き直してください。LINE本人確認の準備ができていません。";},{once:true});})();</script><link rel="manifest" href="/software/inventory/manifest.webmanifest"><meta name="theme-color" content="#2F5452"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="TLH Inventory"><link rel="apple-touch-icon" href="/workforce/icons/app-192.png"><script src="/software/inventory/guide.js?v=20261231a" defer></script></head>
 <body data-inventory-auth-return><section id="inventory-auth-return"><h1>在庫・LINE本人確認</h1><p id="inventory-auth-status" role="status">LINEで本人確認しています…</p><a href="/software/inventory/">在庫画面に戻る</a></section>
@@ -40,11 +40,20 @@
 <div class="sync-row"><p id="status" role="status" aria-live="polite"></p><button id="refresh">最新の記録を読む</button></div>
 <div id="status-detail" class="status-resolution" role="alert" hidden></div>
 <section id="stock">
-<div id="stock-summary"><div class="section-heading"><div><p class="eyebrow">01 / STOCK</p><h2>在庫と発注の見通し</h2></div><span class="muted">推定値は棚卸で補正</span></div>
+<div id="stock-summary">
+<!-- 装飾は通信のない図形。品目数や警告は変更せず、アプリ本体が更新する。 -->
+<!-- 仮の装飾。自作の絵に替えるときはこのSVGの中身だけを差し替える。縦長の150×170、左は見出し用に空ける。 -->
+<svg class="stock-art" viewBox="0 0 150 170" aria-hidden="true" focusable="false">
+  <path fill="#98b9a3" d="M32 19a71 71 0 0 1 71 71H32Z"/>
+  <path fill="#eec28b" d="M110 83a49 49 0 0 1 49-49v49Z"/>
+  <path fill="#507f73" d="M32 97h71v71a71 71 0 0 1-71-71Z"/>
+  <path fill="#79a994" d="M110 160V90h70a70 70 0 0 1-70 70Z"/>
+</svg>
+<div class="section-heading"><div><p class="eyebrow">01 / STOCK</p><h2>在庫と発注の見通し</h2></div><span class="muted">推定値は棚卸で補正</span></div>
 <div id="overview" class="overview" aria-label="在庫の概況"></div>
 <p id="as-of" class="muted" aria-live="polite"></p></div>
 <div id="stock-overview">
-<details class="stock-search"><summary>品目を探す・絞り込む</summary><div id="stock-item-filters"></div></details>
+<details class="stock-search"><summary><svg aria-hidden="true" focusable="false" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke="currentColor" stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6'/></svg>品目を探す・絞り込む</summary><div id="stock-item-filters"></div></details>
 <div class="filters" aria-label="在庫の絞り込み"><button data-filter="all" aria-pressed="true">すべて</button><button data-filter="low" aria-pressed="false">要発注</button><button data-filter="ordered" aria-pressed="false">発注済み</button></div>
 <div id="cards"></div>
 <button type="button" id="open-history" class="history-link">記録履歴</button>
@@ -66,5 +75,5 @@
 <div id="recovery" hidden><p>通信結果を確認できません。同じ操作IDで再確認します。新しい登録はしないでください。</p><button id="retry">同じ操作を再確認</button></div>
 <footer>TLH Inventory <span>数える日と、推定する日。</span></footer>
 </main>
-<nav aria-label="画面"><button data-tab="stock" aria-current="page">在庫</button><button data-tab="receiving">入荷</button><button data-tab="counting" aria-controls="stock-workspaces">棚卸</button><button data-tab="sampling" aria-controls="stock-workspaces">消費計測</button><button data-tab="catalog">仕入品情報</button></nav>
+<nav aria-label="画面"><button data-tab="stock" aria-current="page"><svg aria-hidden="true" focusable="false" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke="currentColor" stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M3 7l9-5 9 5v10l-9 5-9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5'/></svg>在庫</button><button data-tab="receiving"><svg aria-hidden="true" focusable="false" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke="currentColor" stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 2v12m-5-5 5 5 5-5M4 12v8h16v-8'/></svg>入荷</button><button data-tab="counting" aria-controls="stock-workspaces"><svg aria-hidden="true" focusable="false" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke="currentColor" stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M8 5H5v16h14V5h-3M9 3h6v4H9zM8 14l3 3 5-6'/></svg>棚卸</button><button data-tab="sampling" aria-controls="stock-workspaces"><svg aria-hidden="true" focusable="false" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke="currentColor" stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M3 3v17h18M7 15l4-5 4 2 6-8'/></svg>消費計測</button><button data-tab="catalog"><svg aria-hidden="true" focusable="false" xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke="currentColor" stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14'/></svg>仕入品情報</button></nav>
 </body></html>

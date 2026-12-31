@@ -21,6 +21,8 @@
   <meta name="referrer" content="no-referrer">
   <!-- PWA準備：起動名/範囲/静的アイコンだけ。オフライン保存やService Workerは導入しない。PWA.md参照。 -->
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icons/worktime-clock.svg">
+  <link rel="apple-touch-icon" href="icons/worktime-clock-192.png">
   <meta name="theme-color" content="#2F5452">
   <!-- manifest非対応のショートカットも同じ名前にする。既存端末の保存済みラベルを書き換える設定ではない。
        改造時はmanifestのname/short_name・LINE側表示名・PWA.mdも揃え、id/scopeを名前変更で動かさない。 -->
@@ -34,18 +36,27 @@
     GAS HtmlServiceのiframe sandboxを避けるのが今回の重要な設計変更。
   -->
 
-  <link rel="stylesheet" href="fonts/ibm-plex-sans-jp.css?v=1"><link rel="stylesheet" href="app.css?v=20261111-status1">
+  <link rel="stylesheet" href="fonts/ibm-plex-sans-jp.css?v=1"><link rel="stylesheet" href="app.css?v=20261231-forms2">
 <link rel="stylesheet" href="schedule.css?v=20261201-publish-wait2">
 </head>
 <body class="home-page schedule-host-page"><div class="app">
-<header class="app-header"><a class="brand" href="./"><span class="brand-mark" aria-hidden="true">TLH</span><span>Work Time</span></a><span class="account-label">LINEログイン<span>勤怠・シフト管理</span></span></header>
+<header class="app-header"><a class="brand" href="./"><img class="brand-mark" src="icons/worktime-clock.svg" alt="" width="37" height="37"><span>Work Time</span></a><span class="account-label">LINEログイン<span>勤怠・シフト管理</span></span></header>
 <aside class="current-workplace-mark" data-current-workplace aria-label="このタイムカードの店舗"><strong>The TEA ココノススキノ店</strong><span>オールレンタカー株式会社</span></aside>
 <main><p id="admin-access-status" class="footnote" role="status" aria-live="polite">管理者権限は未確認です。</p><p id="staff-load-status" aria-busy="true" class="session-notice" role="status">LINEログインを準備しています。</p>
 <button id="home-line-login" type="button" class="bridge-button" hidden disabled>LINEログイン</button>
 <!-- 打刻の画面: wrapperの表示はlayout、section/各ボタンの許可は既存controller。
      列の左右/順序はCSS Gridから調整し、ボタンのhidden/disabledをデザインで外さない。 -->
 <div id="employee-work-panel" data-workforce-pane="employee" role="tabpanel" aria-labelledby="employee-tab"><div class="punch-grid"><section id="punch-section" class="punch-card" hidden>
-      <div class="status-row"><span class="status-chip">本人の打刻</span><span id="display-date" class="subtle"></span></div><h1>出退勤を記録</h1><p id="display-clock" class="clock">--:--</p><p class="clock-caption">現在時刻・日本時間（表示用）</p><p class="footnote">中抜けは退勤し、戻ったら勤務状態を確認して再び出勤してください。1日に複数回記録できます。<a class="button secondary" href="employee-help.html#punch" target="_blank" rel="noopener">打刻の使い方（別画面）</a></p>
+      <div class="time-landscape"><div class="status-row"><span class="status-chip">本人の打刻</span><span id="display-date" class="subtle"></span></div><h1>出退勤を記録</h1><p id="display-clock" class="clock">--:--</p><p class="clock-caption">現在時刻・日本時間（表示用）</p>
+        <!-- 仮の装飾。自作の絵に替えるときはこのSVGの中身だけを差し替える。横長の400×80、下端に合わせる。 -->
+        <svg class="clock-art" viewBox="0 0 400 80" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <path fill="#80ab98" d="M0 21C100 21 113 80 220 80H0Z"/>
+          <path fill="#eec28b" d="M235 80A110 76 0 0 1 345 4V80Z"/>
+          <path fill="#5b8c7e" d="M75 80C176 80 229 20 400 20V80Z"/>
+          <path fill="#376b60" d="M0 47C114 47 179 84 286 45Q351 22 400 57V80H0Z"/>
+          <path fill="#153f3d" d="M0 63C184 105 239 25 400 68V80H0Z"/>
+        </svg>
+      </div>
 
       <p id="punch-receipt" class="detail" role="status" aria-live="polite" hidden></p>
       <div id="punch-status" class="detail" role="status" aria-live="polite">未確認</div>
@@ -58,6 +69,7 @@
         <button id="punch-break-end" class="bridge-button" type="button" hidden>休憩を終了する</button>
       </div>
       <button id="punch-retry" class="bridge-button" type="button" hidden>同じ打刻を再送する</button>
+      <p class="footnote">中抜けは退勤し、戻ったら勤務状態を確認して再び出勤してください。1日に複数回記録できます。<a class="button secondary" href="employee-help.html#punch" target="_blank" rel="noopener">打刻の使い方（別画面）</a></p>
     </section><div class="day-side"><section id="home-journal-section" class="card home-journal" aria-labelledby="home-journal-title" hidden><div class="section-heading"><h2 id="home-journal-title">本日の予定と打刻</h2><button id="journal-check" type="button">記録を更新</button></div>
 <p id="journal-status" class="subtle" role="status" aria-live="polite">ログイン後、登録済みの予定・出退勤を順に読み込みます。</p><p class="footnote">取得時点の記録です。打刻成功後は自動更新し、手動でも更新できます。</p>
 <div hidden><input id="journal-month" type="month"><select id="journal-mode"><option value="self">自分</option></select><div id="journal-target" hidden><input id="journal-employee" autocomplete="off"></div></div>

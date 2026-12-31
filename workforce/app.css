@@ -11,6 +11,10 @@
  * 色だけで状態を区別せず、ラベル/枠/disabledも残す。詳しい手順はDESIGN.md。
  */
 :root {
+  /* ホーム画面の左右余白・打刻カード内側・タブのアイコン。絵柄は各タブのIDに指定する。 */
+  --gutter:clamp(15px,4vw,30px);
+  --pad:clamp(16px,4vw,24px);
+  --symbol:none;
   /* 要確認の意味色。背景と十分に差を付け、記号・見出し・直し方と併用する。 */
   --status-warning:#8E3F35;
   /* 本文。操作色とは分け、長文の読みやすさを守る。 */
@@ -1679,3 +1683,110 @@ input,select,textarea { font-size:var(--type-body); font-weight:400; border-radi
 .status-needs-action::before { content:'⚠ 要確認　'; font-weight:700; }
 .status-resolution { color:var(--status-warning); margin:4px 0 16px; padding-left:15px; font-size:.9rem; line-height:1.65; }
 .status-resolution[hidden] { display:none; }
+
+/* Work Time の画面用。業務の状態は controller の hidden / disabled / aria-selected が決める。
+ * 余白や配色を変える時は下の変数から。背景の山とナビの図は通信不要の装飾で、文字はHTMLに残す。
+ * ここを外すと見た目だけが従来版に戻る。保存・承認と印刷用の表には作用させない。 */
+@media screen {
+  body.home-page {
+    min-height:100dvh; --canvas:#f5f5ef; --paper:#fffefa; --ink:#1c3431; --muted:#536963;
+    --teal:#20564d; --soft:#e4efe8; --line:#d6e0d9; --radius:16px;
+    background:var(--canvas); color:var(--ink);
+  }
+  .home-page .app { margin:0 auto; background:transparent; border:0; border-radius:0; box-shadow:none }
+  .home-page .app-header { height:64px; padding:0 var(--gutter); background:var(--paper); border-color:var(--line) }
+  .home-page .brand { font-size:19px; letter-spacing:-.035em; gap:10px }
+  .home-page .brand-mark { width:37px; height:37px; border:0; background:var(--teal); color:white; border-radius:12px 12px 12px 3px; font-weight:600 }
+  .home-page .account-label { line-height:1.6; color:var(--teal) }
+  .home-page .account-label span { font-size:11px }
+  .home-page .current-workplace-mark {
+    position:relative; margin:0; max-width:none; padding:13px var(--gutter) 13px calc(var(--gutter) + 30px);
+    border:0; background:var(--paper); gap:1px; border-bottom:1px solid var(--line);
+  }
+  .home-page .current-workplace-mark::before {
+    content:""; position:absolute; left:var(--gutter); top:16px; width:20px; height:20px;
+    background:var(--teal); mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22S4 15 4 9a8 8 0 0 1 16 0c0 6-8 13-8 13ZM15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0'/%3E%3C/svg%3E") center/contain no-repeat;
+  }
+  .current-workplace-mark strong { font-size:15px }
+  .current-workplace-mark span { color:var(--muted) }
+  .home-page main { padding:18px var(--gutter) calc(100px + env(safe-area-inset-bottom)); min-height:0 }
+  .home-page #admin-access-status { margin:0 0 12px }
+  .home-page .punch-grid { gap:20px; align-items:start }
+  .home-page .card, .home-page .punch-card {
+    background:white; border:1px solid var(--line); border-radius:var(--radius); box-shadow:0 4px 16px #203f3206;
+  }
+  .home-page #punch-section { padding:0 var(--pad) var(--pad); min-width:0 }
+  /* 仮の絵は時刻と独立した領域に収める。下の余白は .clock-art の高さ以上にする。 */
+  .time-landscape {
+    margin:-1px calc(-1px - var(--pad)) 0; border-radius:var(--radius) var(--radius) 0 0;
+    padding:16px var(--pad) clamp(65px,17.5vw,94px);
+    position:relative; background:linear-gradient(145deg,#153f3d,#35675c);
+    color:#fffefa;
+  }
+  .time-landscape .clock-art {
+    display:block; position:absolute; left:0; bottom:0; width:100%; height:clamp(58px,16vw,86px); pointer-events:none;
+  }
+  .time-landscape .status-chip:not([data-tone]) { background:#ffffff19; color:#f1f8ef; font-size:12px }
+  .time-landscape .status-chip:not([data-tone])::before { background:#e8c187 }
+  .time-landscape #display-date { color:#f1f7f1; font-size:14px; font-weight:500 }
+  .time-landscape h1 { font-size:15px; font-weight:500; letter-spacing:.1em; color:inherit; margin:5px 0 0 }
+  .time-landscape #display-clock { font-size:clamp(54px,16.4vw,76px); line-height:1.16; letter-spacing:-.045em; color:inherit; margin:0 }
+  .time-landscape .clock-caption { font-size:11px; color:#edf6ef; margin:1px 0 0 }
+  .home-page #punch-section .detail { margin:15px 0; line-height:1.6 }
+  .home-page #punch-check { background:#f4f8f5; color:var(--teal); min-height:44px; border-radius:11px; font-size:14px }
+  .home-page #punch-section .demo-actions { margin-top:10px }
+  .home-page #punch-section .demo-actions button { border-radius:12px; min-height:56px; font-size:18px; letter-spacing:.035em }
+  #punch-section>.footnote { text-align:left; font-size:12px; line-height:1.7; margin:18px 0 0; padding-top:13px; border-top:1px solid var(--line); color:var(--muted) }
+  #punch-section>.footnote a.button { display:flex; width:fit-content; min-height:40px; padding:0; color:var(--teal); margin:3px 0 0; border:none; background:transparent; font-size:13px; text-decoration:underline; text-underline-offset:4px }
+  .home-page .day-side>.home-journal { margin:0; padding:18px; border:1px solid var(--line); border-radius:var(--radius) }
+  .home-page .day-side { min-width:0 }
+  .home-page .day-side .section-heading { align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 14px }
+  .home-page .day-side .section-heading h2 { margin:0; font-size:17px }
+  .home-page .page-heading { margin:4px 0 14px }
+  .home-page .page-heading h1 { font-size:clamp(24px,5vw,30px); line-height:1.35; letter-spacing:-.025em }
+  .home-page .eyebrow { color:var(--teal); font-weight:600; letter-spacing:.09em }
+  .home-page #manager-tools-panel>.schedule-task-nav { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 6px }
+  .home-page #manager-tools-panel>.schedule-task-nav a { font-size:13px; padding:8px 12px; min-height:44px; color:var(--teal); background:white; border:1px solid var(--line); border-radius:10px }
+  .home-page #manager-tools-panel>.footnote { margin:6px 0; font-size:12px }
+  .home-page #manager-sections { background:#e3eae4; margin:20px 0; padding:4px; gap:3px; border:none; border-radius:14px }
+  .home-page #manager-sections button { padding:10px 2px; border:0; border-radius:10px; min-height:46px; font-size:clamp(12px,3.3vw,15px) }
+  .home-page #manager-sections button[aria-pressed="true"] { color:white; background:var(--teal); box-shadow:0 2px 4px #1b3d3114 }
+  .home-page .management-section { background:white; border:1px solid var(--line); border-radius:var(--radius); padding:18px; margin-block:14px }
+  .home-page .management-section h2 { margin-top:0; font-size:18px }
+  .home-page .management-section .tool-step { color:var(--teal); background:var(--soft); border-radius:8px }
+  .home-page #records-work-panel>.staff-section, .home-page #employee-registration-panel>.service-section { background:white; border:1px solid var(--line); border-radius:var(--radius); margin:14px 0; padding:18px }
+  .home-page #records-work-panel>.staff-section h2 { font-size:18px; margin:0 0 12px }
+  .home-page .daily-summary-values dd { font-variant-numeric:tabular-nums; font-weight:600; color:var(--teal) }
+  .home-page #schedule-work-panel>.schedule-task-nav { gap:8px; margin:12px 0 16px }
+  .home-page #schedule-work-panel>.schedule-task-nav a { flex:1 1 auto; font-size:14px; padding-inline:10px; background:white; border-color:var(--line) }
+  .home-page #schedule-work-panel>.filters { display:flex; align-items:end; flex-wrap:wrap; gap:10px; margin-bottom:10px }
+  .home-page #schedule-work-panel>.filters label { flex:1 1 145px; min-width:0 }
+  .home-page #schedule-work-panel>.filters label, .home-page #schedule-work-panel>.filters input { margin-bottom:0 }
+  .home-page #schedule-work-panel>.filters button { margin:0; min-height:48px; padding-inline:12px }
+  .home-page #schedule-admin-entry { background:white; border:1px solid var(--line); padding:clamp(14px,3vw,22px); border-radius:16px; margin-top:12px }
+  .home-page #schedule-admin-entry>h2 { font-size:20px; margin-top:0 }
+  .home-page #schedule-management-root .schedule-management-tabs { padding:4px; gap:4px; background:#e3eae4; border:0; border-radius:14px }
+  .home-page #schedule-management-root .schedule-management-tabs button { border:0; border-radius:10px; min-height:44px; font-size:14px }
+  .home-page #schedule-management-root .schedule-management-tabs button[aria-selected=true] { background:#fff; color:var(--teal); box-shadow:0 2px 5px #18433715 }
+  .home-page #records-work-panel .staff-section .detail { margin-block:10px }
+  .home-page #employee-registration-panel .service-section h2 { margin-top:0 }
+  .home-page .app-footer { margin-bottom:80px; background:transparent }
+  /* 既存の選択・承認待ちをそのまま利用。アイコンの置換対象はラベル左の装飾だけ。 */
+  .home-page .bottom-nav { padding:7px 10px calc(7px + env(safe-area-inset-bottom)); gap:4px; border:0; border-top:1px solid var(--line); background:#fffefa; box-shadow:0 -5px 22px #193f3408 }
+  .home-page .bottom-nav button { min-height:54px; gap:4px; padding:5px 2px; border-radius:12px; font-size:12px; font-weight:500; color:var(--muted) }
+  .home-page .bottom-nav button[aria-selected="true"] { background:var(--soft); color:#154d40; font-weight:600 }
+  .home-page .bottom-nav button>span[aria-hidden="true"]:first-child { display:block; flex:none; width:21px; height:21px; background:currentColor; font-size:0; mask:var(--symbol) center/contain no-repeat }
+  #employee-tab { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 7v5l3.5 2M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0'/%3E%3C/svg%3E") }
+  #records-tab { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3h14v18H5zM9 8h6M9 12h6M9 16h4'/%3E%3C/svg%3E") }
+  #schedule-tab { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4M16 3v4M8 14h1M12 14h1M16 14h1M8 17h1M12 17h1'/%3E%3C/svg%3E") }
+  #manager-tab { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0'/%3E%3C/svg%3E") }
+  #more-tab { --symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0M20 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0'/%3E%3C/svg%3E") }
+  @media(min-width:800px) {
+    .home-page .app-header { height:76px }
+    .home-page .current-workplace-mark { flex-direction:row; align-items:baseline; flex-wrap:wrap; column-gap:12px; border-radius:0 0 16px 16px }
+    .home-page main { padding-top:26px }
+    .home-page .app:not(.phone) .bottom-nav { border-radius:18px 18px 0 0; padding-inline:16px }
+    .home-page .app:not(.phone) .bottom-nav button { display:flex; justify-content:center; align-items:center; gap:9px; font-size:14px; min-height:50px }
+  }
+}
+@media print { .clock-art { display:none } }
