@@ -45,18 +45,26 @@
   }
   return{month:s.month,period:s.period||'MONTH',rangeStart:range.start,rangeEnd:range.end,publishedAt:s.publishedAt,rows,matrix:global.TlhScheduleView.matrix(s)};
  }
- /** 公休の装飾線だけを作る。背景印刷OFFでも残るSVGを使用する。
-  * 読み上げ文字と備考は呼出元renderMatrixが残す。線の座標変更はPNGのpaintも確認。 */
- function appendOffLine(parent){
-  const ns='http://www.w3.org/2000/svg';
-  const svg=document.createElementNS(ns,'svg'),line=document.createElementNS(ns,'line');
-  svg.setAttribute('viewBox','0 0 100 100');
+ /** 左下→右上は共通。希望休だけ左上→右下を足す。0〜1の相対座標を
+  * SVG（画面・PDF）とCanvas（PNG）で共有し、セル幅や備考による高さの変化に追従する。
+  * 文字の×や背景画像にすると、セルの隅まで届かず、背景を印刷しない端末では消える。 */
+ const slash=[[0,1,1,0]],cross=[...slash,[0,0,1,1]];
+ function offLines(cell){
+  return cell.state==='off'?(cell.requestedOff?cross:slash):null;
+ }
+ function appendOffLines(parent,segments){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 1 1');
   svg.setAttribute('preserveAspectRatio','none');
   svg.setAttribute('aria-hidden','true');
   svg.classList.add('matrix-off-line');
-  const attributes={x1:'0',y1:'100',x2:'100',y2:'0',stroke:'currentColor','stroke-width':'1','vector-effect':'non-scaling-stroke'};
-  for(const [key,value] of Object.entries(attributes))line.setAttribute(key,value);
-  svg.appendChild(line);parent.appendChild(svg);
+  for(const [x1,y1,x2,y2] of segments){
+   const line=document.createElementNS(ns,'line');
+   const attrs={x1,y1,x2,y2,stroke:'currentColor','stroke-width':'1','vector-effect':'non-scaling-stroke'};
+   for(const [key,value] of Object.entries(attrs))line.setAttribute(key,String(value));
+   svg.appendChild(line);
+  }
+  parent.appendChild(svg);
  }
  /** アプリとPDFが同じ表を使う表示部品。全てtextContentで入れ、共有欄以外を渡さない。
   * 削除影響: 社員×日付の表示だけ停止。CSVの列/通信/正本シート/打刻は不変。
@@ -75,8 +83,8 @@
     const label=el('th',undefined,tr);label.className='matrix-person';label.setAttribute('scope','row');el('strong',person.employeeName,label);el('small',person.employeeCode+(person.employeeCode===ownCode?' / 自分':''),label);
     el('td',String(person.workDays),tr).className='matrix-count';
     person.cells.forEach((cell,i)=>{const td=el('td',undefined,tr);td.dataset.weekday=String(block.days[i].weekday);td.dataset.state=cell.state;
-      // 斜線は表示記号だけ。公休の文字は読み上げ用に残し、備考/保存区分を消さない。
-      if(cell.state==='off')appendOffLine(td);
+      // 斜線・×は表示記号だけ。公休・希望休の文字は読み上げ用に残し、備考/保存区分を消さない。
+      const lines=offLines(cell);if(lines)appendOffLines(td,lines);
       el('span',cell.text,td).className=cell.state==='off'?'matrix-off-label':'matrix-time';if(cell.rest)el('small',cell.rest,td).className='matrix-rest';if(cell.note)el('small',cell.note,td).className='matrix-public-note';
     });
    }
@@ -121,7 +129,7 @@
    const headers=row([[text('氏名',12,true)],[text('勤務\n日数',10,true)],...b.days.map(d=>[text(d.number,13,true,holiday(d)),text('日月火水木金土'[d.weekday],11,false,holiday(d))])],widths,widths.map((_,i)=>i<2?'#F3EFE7':'#E5EBE9'));
    // アプリの見出し/イベント/勤務/公休/未設定色をschedule.cssと揃える。個人の強調色は共有帳票へ持ち込まない。
    const eventRow=row([[text('',9)],[text('',9)],...b.days.map(d=>[text(d.event,9,false,holiday(d))])],widths,widths.map((_,i)=>i<2?'#F3EFE7':'#FFF7DF'));
-   const rows=b.employees.map(p=>Object.assign(row([[text(p.employeeName,12,true),text(p.employeeCode,9)],[text(p.workDays,11)],...p.cells.map(c=>[text(c.state==='off'?'':c.text,12,true),...(c.rest?[text(c.rest,9)]:[]),...(c.note?[text(c.note,9)]:[])])],widths,widths.map((_,i)=>i<2?'#F3EFE7':p.cells[i-2].state==='off'?'#EFF1EF':['unset','unpublished'].includes(p.cells[i-2].state)?'#F3EFE7':'#FFFDFA')),{offColumns:p.cells.map(c=>c.state==='off')}));
+   const rows=b.employees.map(p=>Object.assign(row([[text(p.employeeName,12,true),text(p.employeeCode,9)],[text(p.workDays,11)],...p.cells.map(c=>[text(c.state==='off'?'':c.text,12,true),...(c.rest?[text(c.rest,9)]:[]),...(c.note?[text(c.note,9)]:[])])],widths,widths.map((_,i)=>i<2?'#F3EFE7':p.cells[i-2].state==='off'?'#EFF1EF':['unset','unpublished'].includes(p.cells[i-2].state)?'#F3EFE7':'#FFFDFA')),{offColumns:p.cells.map(offLines)}));
    if(!rows.length)rows.push(row([[text(b.unpublished?'この期間は未公開です。':'表示できる確定従業員情報はありません。',12)]],[width-pad*2],['#FFFFFF']));
    return{title:b.title,headers,eventRow,rows,height:32+headers.height+eventRow.height+rows.reduce((h,r)=>h+r.height,0)+24};
   });
@@ -132,8 +140,30 @@
   function put(p,x,y){ctx.fillStyle=p.color;ctx.font=(p.bold?'600 ':'')+p.size+'px '+font;ctx.fillText(p.value,x,y);}
   put(text('TLH Work Time｜確定シフト '+r.month,22,true),pad,18);let y=52;
   for(const line of meta){put(text(line,12),pad,y);y+=16;}
-  put(text('勤務予定（日本時間）。斜線は公休。休は予定休憩。勤務日数は各表内の予定日数。実際の打刻とは別です。',11),pad,y+4);y+=36;
-  function paint(row){let x=pad;row.prepared.forEach((parts,i)=>{ctx.fillStyle=row.backgrounds[i];ctx.fillRect(x,y,row.widths[i],row.height);ctx.strokeStyle='#7C908E';ctx.lineWidth=.7;ctx.strokeRect(x,y,row.widths[i],row.height);if(row.offColumns?.[i-2]){ctx.beginPath();ctx.moveTo(x,y+row.height);ctx.lineTo(x+row.widths[i],y);ctx.strokeStyle='#495C63';ctx.lineWidth=1;ctx.stroke();}let ty=y+5;for(const p of parts)for(const line of p.lines){if(row.offColumns?.[i-2]&&line){ctx.fillStyle=row.backgrounds[i];ctx.fillRect(x+3,ty-1,row.widths[i]-6,p.size+4);}put({...p,value:line},x+5,ty);ty+=p.size+3;}x+=row.widths[i];});y+=row.height;}
+  put(text('勤務予定（日本時間）。斜線は公休、×は希望休。休は予定休憩。勤務日数は各表内の予定日数。実際の打刻とは別です。',11),pad,y+4);y+=36;
+  function paint(row){
+   let x=pad;
+   row.prepared.forEach((parts,i)=>{
+    const width=row.widths[i],height=row.height,segments=row.offColumns?.[i-2];
+    ctx.fillStyle=row.backgrounds[i];ctx.fillRect(x,y,width,height);
+    ctx.strokeStyle='#7C908E';ctx.lineWidth=.7;ctx.strokeRect(x,y,width,height);
+    if(segments){
+     ctx.strokeStyle='#495C63';ctx.lineWidth=1;
+     for(const [x1,y1,x2,y2] of segments){
+      ctx.beginPath();ctx.moveTo(x+width*x1,y+height*y1);
+      ctx.lineTo(x+width*x2,y+height*y2);ctx.stroke();
+     }
+    }
+    // 線より後に公開備考を描く。文字と交差する部分だけ下地を戻して読めるようにする。
+    let ty=y+5;
+    for(const part of parts)for(const line of part.lines){
+     if(segments&&line){ctx.fillStyle=row.backgrounds[i];ctx.fillRect(x+3,ty-1,width-6,part.size+4);}
+     put({...part,value:line},x+5,ty);ty+=part.size+3;
+    }
+    x+=width;
+   });
+   y+=row.height;
+  }
   for(const section of sections){put(text(section.title,14,true),pad,y);y+=32;paint(section.headers);paint(section.eventRow);section.rows.forEach(paint);y+=24;}
   return canvas;
  }

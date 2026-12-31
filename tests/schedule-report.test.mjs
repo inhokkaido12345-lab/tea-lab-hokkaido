@@ -26,8 +26,8 @@ test('both pages use dedicated shared-only print section; private forms and scre
 });
 
 function fakeCanvas(){
- let strokes=0;const fills=[],drawn=[],context={measureText:s=>({width:[...String(s)].length*7}),scale(){},beginPath(){},moveTo(){},lineTo(){},stroke(){strokes++;},fillRect(){fills.push(this.fillStyle);},strokeRect(){},fillText(s){drawn.push(s);}};
- return{get strokes(){return strokes;},fills,drawn,width:0,height:0,getContext:()=>context,toBlob(done){done(new Blob(['fake png'],{type:'image/png'}));}};
+ let strokes=0;const paths=[],fills=[],drawn=[],context={measureText:s=>({width:[...String(s)].length*7}),scale(){},beginPath(){},moveTo(x,y){paths.push([x,y]);},lineTo(x,y){paths.at(-1).push(x,y);},stroke(){strokes++;},fillRect(){fills.push(this.fillStyle);},strokeRect(){},fillText(s){drawn.push(s);}};
+ return{get strokes(){return strokes;},paths,fills,drawn,width:0,height:0,getContext:()=>context,toBlob(done){done(new Blob(['fake png'],{type:'image/png'}));}};
 }
 test('PNG retains shared dates, shifts and wrapped notes without private fields or redundant prefix',()=>{
  const h=scheduleUiHarness(),s=shared(h),canvas=fakeCanvas();s.plans[0].publicNote='長い公開備考'.repeat(18);
@@ -101,5 +101,35 @@ test('a contradictory or malformed paid leave marker cannot enable shared output
   const h=scheduleUiHarness(),s=shared(h);Object.assign(s.plans[0],{leaveType,paidLeave});
   await h.api.read();await h.reply(h.sent[0],s);
   assert.equal(h.n('print').disabled,true);assert.doesNotMatch(text(h.n('calendar')),/架空社員/);
+ }
+});
+
+test('only a confirmed requested day off draws both diagonals, with public notes and accessible labels',async()=>{
+ const h=scheduleUiHarness(),s=shared(h),off={...s.plans[0],periods:[],workIntervals:[],plannedMinutes:0,leaveType:'PUBLIC_OFF',publicNote:''};
+ s.plans=[off,{...off,day:'2026-11-06',requestedOff:true,publicNote:'公開メモ'}];
+ await h.api.read();await h.reply(h.sent[0],s);h.events.beforeprint();
+ const tree=n=>[n,...n.children.flatMap(tree)];
+ for(const target of ['calendar','report-rows']){
+  const nodes=tree(h.n(target)),svgs=nodes.filter(n=>n.tagName==='svg');
+  assert.deepEqual(svgs.map(n=>n.children.length),[1,2]);
+  assert.deepEqual(svgs[1].children.map(({attrs:a})=>[a.x1,a.y1,a.x2,a.y2].join('')),['0110','0011']);
+  assert.deepEqual(nodes.filter(n=>n.className==='matrix-off-label').map(n=>n.textContent),['公休','希望休']);
+  assert.match(text(h.n(target)),/公開メモ/);
+ }
+ const api=h.window.TlhScheduleReport,r=api.build(s),canvas=fakeCanvas();
+ assert.equal(r.matrix.blocks[0].employees[0].workDays,0);
+ api.drawPng(canvas,r);
+ assert.equal(canvas.strokes,3);assert.ok(canvas.drawn.includes('公開メモ'));
+ const [[x,y,X,Y],[a,b,A,B],[u,v,U,V]]=canvas.paths;
+ assert.ok(x<X&&y>Y&&a<A&&b>B);assert.deepEqual([u,v,U,V],[a,B,A,b]);
+ assert.match(api.csv(r),/"公休"/);assert.match(api.csv(r),/"希望休"/);
+ assert.doesNotMatch(api.csv(r),/PRIVATE_MARKER/);
+});
+test('invalid requested day off flags never enable the report',async()=>{
+ for(const patch of [{requestedOff:'true'},{leaveType:'LEAVE'},{leaveType:'NONE'},{plannedMinutes:10},{paidLeave:true},{workIntervals:shared(scheduleUiHarness()).plans[0].workIntervals}]){
+  const h=scheduleUiHarness(),s=shared(h);
+  Object.assign(s.plans[0],{leaveType:'PUBLIC_OFF',requestedOff:true,plannedMinutes:0,periods:[],workIntervals:[]},patch);
+  await h.api.read();await h.reply(h.sent[0],s);
+  for(const control of ['print','png','csv'])assert.equal(h.n(control).disabled,true);
  }
 });

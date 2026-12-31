@@ -1,6 +1,8 @@
 # TLH Work Time：利用・開発・保守
 
-確定シフトでは、有給は「有給」、公休は斜線、その他の休暇は「休暇」と表示します。勤務と有給が同じ日にある場合は時刻と「有給」を併記します。 画面・印刷・PNGは schedule-view.js の shiftLabel、CSVの休暇列は同じファイルの leaveLabel を使用します。旧応答に有給の印がない場合は「休暇」を維持します。確認は node --test tests/schedule-report.test.mjs を実行します。
+勤務欄の「希望休」だけが×です。「公休」は非公開備考に何があっても斜線です。希望休の入力例は [正本シートの入力と公開](SHEET-INPUT.md) を参照。全日公休で requestedOff が true のときだけ×を描きます。線の向きは schedule-report.js の offLines で画面・PDF・PNGに共通化しています。CSVと読み上げには記号の代わりに「希望休」が残ります。
+
+確定シフトでは、有給は「有給」、通常の公休は斜線（／）、希望休は対角線2本（×）、その他の休暇は「休暇」と表示します。勤務と有給が同じ日にある場合は時刻と「有給」を併記します。 画面・印刷・PNGは schedule-view.js の shiftLabel、CSVの休暇列は同じファイルの leaveLabel を使用します。旧応答に有給の印がない場合は「休暇」を維持します。確認は node --test tests/schedule-report.test.mjs を実行します。
 
 起動時の管理者確認・打刻準備・日別記録が同時に止まった場合は、再読込み前に[接続診断の見方](AUTO-READ.md)を確認してください。
 

@@ -18,7 +18,8 @@
   const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
   const iso=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v;
   const time=v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-  function validPlan(p){return p&&date(p.day)&&Array.isArray(p.periods)&&p.periods.length<=10&&p.periods.every(q=>time(q.start)&&time(q.end)&&typeof q.endNextDay==='boolean'&&Number.isInteger(q.breakMinutes)&&q.breakMinutes>=0)&&Array.isArray(p.appointments)&&p.appointments.length<=20&&p.appointments.every(q=>text(q.title,200)&&text(q.location,200)&&(!q.start||time(q.start))&&(!q.end||time(q.end))&&typeof q.countsAsWork==='boolean')&&p.leave&&['NONE','PUBLIC_OFF','PAID','OTHER'].includes(p.leave.type)&&text(p.leave.note,500)&&text(p.note,1000)&&(p.publicNote===undefined||text(p.publicNote,1000));}
+  function validPlan(p){return p&&date(p.day)&&Array.isArray(p.periods)&&p.periods.length<=10&&p.periods.every(q=>time(q.start)&&time(q.end)&&typeof q.endNextDay==='boolean'&&Number.isInteger(q.breakMinutes)&&q.breakMinutes>=0)&&Array.isArray(p.appointments)&&p.appointments.length<=20&&p.appointments.every(q=>text(q.title,200)&&text(q.location,200)&&(!q.start||time(q.start))&&(!q.end||time(q.end))&&typeof q.countsAsWork==='boolean')&&p.leave&&['NONE','PUBLIC_OFF','PAID','OTHER'].includes(p.leave.type)&&text(p.leave.note,500)&&
+    (p.leave.requestedOff===undefined||p.leave.requestedOff===true&&p.leave.type==='PUBLIC_OFF'&&p.leave.unit==='DAY'&&p.leave.minutes===null&&!p.periods.length&&!p.appointments.some(a=>a.countsAsWork))&&text(p.note,1000)&&(p.publicNote===undefined||text(p.publicNote,1000));}
   function validate(s,month,admin,period){
     if(s?.inputMode!==undefined&&s.inputMode!=='SHEET')return false;
     if(period&&s?.period!==period)return false;
@@ -36,7 +37,10 @@
     for(const key of ['plans','ownPlans','drafts','requests','events','draftEvents'])if(!Array.isArray(s[key])||s[key].length>10000)return false;
     if(!admin&&(s.employees.length||s.drafts.length||s.draftEvents.length))return false;
     const identity=p=>p&&code(p.employeeCode)&&text(p.employeeName,80)&&date(p.day)&&p.day>=range.start&&p.day<=range.end&&Number.isSafeInteger(p.revision)&&p.revision>0;
-    if(!s.plans.every(p=>identity(p)&&Array.isArray(p.periods)&&p.periods.length<=10&&p.periods.every(q=>time(q.start)&&time(q.end)&&typeof q.endNextDay==='boolean'&&Number.isInteger(q.breakMinutes)&&q.breakMinutes>=0)&&Array.isArray(p.workIntervals)&&p.workIntervals.every(q=>iso(q.startAtUtc)&&iso(q.endAtUtc))&&(Number.isInteger(p.plannedMinutes)&&p.plannedMinutes>=0||s.inputMode==='SHEET'&&p.plannedMinutes===null&&!p.periods.length&&!p.workIntervals.length&&p.leaveType==='NONE')&&['NONE','PUBLIC_OFF','LEAVE'].includes(p.leaveType)&&(p.paidLeave===undefined||p.leaveType==='LEAVE'&&p.paidLeave===true)&&(p.publicNote===undefined||text(p.publicNote,1000))))return false;
+    if(!s.plans.every(p=>identity(p)&&Array.isArray(p.periods)&&p.periods.length<=10&&p.periods.every(q=>time(q.start)&&time(q.end)&&typeof q.endNextDay==='boolean'&&Number.isInteger(q.breakMinutes)&&q.breakMinutes>=0)&&Array.isArray(p.workIntervals)&&p.workIntervals.every(q=>iso(q.startAtUtc)&&iso(q.endAtUtc))&&(Number.isInteger(p.plannedMinutes)&&p.plannedMinutes>=0||s.inputMode==='SHEET'&&p.plannedMinutes===null&&!p.periods.length&&!p.workIntervals.length&&p.leaveType==='NONE')&&['NONE','PUBLIC_OFF','LEAVE'].includes(p.leaveType)&&
+      // 希望休は全日公休の補足のみ。古い返信は印なしで受理し、矛盾した返信は出力しない。
+      (p.requestedOff===undefined||p.requestedOff===true&&p.leaveType==='PUBLIC_OFF'&&!p.periods.length&&!p.workIntervals.length&&p.plannedMinutes===0)&&
+      (p.paidLeave===undefined||p.leaveType==='LEAVE'&&p.paidLeave===true)&&(p.publicNote===undefined||text(p.publicNote,1000))))return false;
     if(![...s.ownPlans,...s.drafts].every(p=>identity(p)&&validPlan(p.plan))||!s.ownPlans.every(p=>p.employeeCode===s.employeeCode))return false;
     if(!s.requests.every(r=>r&&/^[-A-Za-z0-9_]{1,100}$/.test(r.requestId)&&code(r.employeeCode)&&text(r.employeeName,80)&&Number.isSafeInteger(r.revision)&&r.revision>0&&['PENDING','APPROVED','REJECTED','CANCELLED','AWAITING_CONSENT'].includes(r.status)&&['SHIFT_PREFERENCE','ANNUAL_LEAVE','STATUTORY_LEAVE','ADMIN_CHANGE'].includes(r.kind)&&r.payload&&validPlan(r.payload.plan)&&r.payload.plan.day>=range.start&&r.payload.plan.day<=range.end&&text(r.payload.reason,500)&&(!r.payload.decisionReason||text(r.payload.decisionReason,500))&&iso(r.submittedAt)&&(!admin?r.employeeCode===s.employeeCode:true)))return false;
     if(s.requests.some(r=>r.payload.sheetPreference!==undefined&&!(s.inputMode==='SHEET'&&r.status==='APPROVED'&&r.kind==='SHIFT_PREFERENCE'&&r.payload.plan.leave.type==='PUBLIC_OFF'&&r.payload.plan.leave.unit==='DAY'&&!r.payload.plan.periods.length&&!r.payload.plan.appointments.length&&r.payload.sheetPreference&&Object.keys(r.payload.sheetPreference).sort().join(',')==='conflict,version'&&r.payload.sheetPreference.version===1&&typeof r.payload.sheetPreference.conflict==='boolean')))return false;
@@ -46,7 +50,7 @@
   // 希望休の承認と勤務の確定は別。競合しても既存勤務を削除せず、管理者が正本を調整する。
   function preferenceNotice(result){return result.conflict?
     '希望休を承認し、正本シートの非公開備考へ「希望休」「【希望休と競合】」を追記しました。既存のシフト・予定は残しています。スプレッドシートを開いて編集してください。':
-    '希望休を承認し、正本シートの非公開備考へ「希望休」を記入しました。勤務欄・確定シフトは変更していません。シフト作成時に確認してください。';}
+    '希望休を承認し、正本シートの非公開備考へ「希望休」を記入しました。勤務欄・確定シフトは変更していません。×にする日は勤務欄に「希望休」と入力し、公開してください。';}
   const random=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>v.toString(16).padStart(2,'0')).join('');
   function related(source,target){for(let i=0;source&&i<6;i++){if(source===target)return true;try{if(source.parent===source)break;source=source.parent;}catch(_e){break;}}return false;}
   /** 両半月を別々に検査し、同じ本人/月/役割/取得時刻の月暦だけ採用する。 */
@@ -145,7 +149,7 @@
     function planText(p){
       const work=p.periods.map(q=>q.start+'–'+q.end+(q.endNextDay?'（翌日）':'')+' / 休憩'+q.breakMinutes+'分').join('、');
       const leave={NONE:'勤務区間なし',PUBLIC_OFF:'公休・休み',PAID:'有給',OTHER:'その他休暇'}[p.leave.type];
-      const label=work?work+(p.leave.type==='PAID'?' / 有給':''):leave;
+      const label=work?work+(p.leave.type==='PAID'?' / 有給':''):p.leave.requestedOff?'希望休':leave;
       return label+(p.appointments.length?' / 用事: '+p.appointments.map(a=>a.title+' '+a.start+'–'+a.end+(a.countsAsWork?'（勤務に含む）':'（算入外）')).join('、'):'')+(p.publicNote?' / 全員公開: '+p.publicNote:'')+(p.note?' / 非公開メモ: '+p.note:'');}
     function base(source=requestSnapshot()){return{month:n.month.value,...(source?.period?{period:source.period}:n.scope.value?{period:n.scope.value}:{}),audience:options.audience,expectedMonthRevision:source.monthRevision};}
     function requestBase(command,r){return{...base(requestSnapshot(r.payload.plan.day)),requestId:r.requestId,expectedRequestRevision:r.revision};}
@@ -184,7 +188,7 @@
         const shared=wholeMonth()?sharedMonth():{month:s.month,period:s.period,plans:s.plans,events:s.events,unpublishedDays};
         n.calendar.className='schedule-calendar schedule-month-calendar schedule-matrix-calendar';
         global.TlhScheduleReport.renderMatrix(n.calendar,global.TlhScheduleView.matrix(shared),s.employeeCode);
-        el('p','時刻は日本時間。休は予定休憩。勤務日数は表の期間内の勤務予定日数です。斜線は公休です。予定未設定・未公開とは別です。横にスクロールして確認できます。',n.calendar).className='footnote';
+        el('p','時刻は日本時間。休は予定休憩。勤務日数は表の期間内の勤務予定日数です。横にスクロールして確認できます。',n.calendar).className='footnote';
         // 本人限定の用事/非公開メモは共有表の外へ。印刷用modelには渡さない。
         const own=monthSnapshots?['FIRST','SECOND'].flatMap(k=>monthSnapshots[k].ownPlans):s.ownPlans;
         if(own.length){const details=el('details',undefined,n.calendar);details.className='tool-help';el('summary','自分の用事・特記事項（本人限定）',details);for(const p of own){if(p.employeeCode!==s.employeeCode)continue;el('h3',p.day,details);el('p',planText(p.plan),details);}}

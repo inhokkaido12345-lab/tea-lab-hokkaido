@@ -108,7 +108,7 @@
 <p id="schedule-status" role="status" aria-live="polite" aria-busy="true">LINE本人確認を待っています。</p><p id="schedule-summary"></p><p id="schedule-published-at" class="schedule-updated" aria-live="polite"></p>
 <section class="schedule-export"><h2>確定シフトの共有・印刷</h2><button id="schedule-print" type="button" disabled>印刷・PDF保存</button> <button id="schedule-png" type="button" disabled>PNG保存</button> <button id="schedule-csv" type="button" disabled>CSV保存</button><p id="schedule-export-status" role="status">確定シフトの取得後に出力できます。</p><p class="footnote">印刷画面で「PDFに保存」を選べます。PNG保存は同じ確定シフト表を画像にします。保存したファイルをLINE・メールへ添付してください。LINE内で保存できない場合は通常のブラウザで開きます。非公開メモや未確定の希望は出力しません。</p></section>
 <button id="schedule-retry" type="button" hidden disabled>同じ操作で保存結果を再確認</button>
-<p class="footnote">時刻は日本時間。希望の提出だけでは予定は確定しません。未設定の日を公休や0時間とみなしません。勤務予定は実際の打刻とは別です。</p>
+<p class="footnote">斜線は公休、×は希望休です。時刻は日本時間。希望の提出だけでは予定は確定しません。未設定の日を公休や0時間とみなしません。勤務予定は実際の打刻とは別です。</p>
 <section class="management-section" hidden><h2>期間の受付と確定公開</h2><fieldset id="schedule-month-form" disabled><label>この期間の希望締切（日本時間）<input id="schedule-deadline" type="datetime-local"></label><button id="schedule-month-save" type="button">この期間の希望受付・締切を設定</button></fieldset><button id="schedule-publish" type="button" disabled>この期間の下書きを確定公開</button><p class="footnote">締切後に公開できます。確定後の勤務変更は本人の申請または同意を経て承認します。未設定の日が残っている場合は確認してください。</p></section>
 <section class="management-section"><h2>全員の確定シフト</h2><p class="footnote">全員向けには確定した勤務区間と休暇の表示を共有します。「全員に公開する特記事項」も共有します。希望理由・非公開メモ・用事の名称や場所は共有しません。</p><div class="schedule-calendar-scroll" tabindex="0" role="region" aria-label="全員の確定シフト表"><div id="schedule-calendar" class="schedule-calendar"></div></div></section>
 <section class="management-section"><h2>自分の希望・変更申請</h2><p id="schedule-request-deadline" class="schedule-deadline-banner" role="status" aria-live="polite">希望休の締切を確認しています。</p><p id="schedule-availability" role="status" aria-live="polite">受付状態を確認しています。</p><fieldset id="schedule-editor" disabled>
@@ -126,7 +126,7 @@
 <section class="management-section"><h2>自分の申請・本人同意の確認</h2><div id="schedule-requests" class="record-list"></div></section>
 <iframe id="schedule-frame" name="tlhScheduleFrame" title="シフトの署名付き応答" hidden></iframe>
 <!-- 印刷対象は共有DTOから作る専用表だけ。入力/本人限定DTO/下書きを印刷CSSで転用しない。 -->
-<section id="schedule-report" class="schedule-print-only" hidden><h1 id="schedule-report-title"></h1><p id="schedule-report-meta"></p><p>全員向けの確定情報です。時刻は日本時間、休は予定休憩です。勤務日数は各表の期間内の勤務予定日数です。斜線は公休です。予定未設定・未公開とは別です。</p><div id="schedule-report-rows"></div></section>
+<section id="schedule-report" class="schedule-print-only" hidden><h1 id="schedule-report-title"></h1><p id="schedule-report-meta"></p><p>全員向けの確定情報です。時刻は日本時間、休は予定休憩です。勤務日数は各表の期間内の勤務予定日数です。斜線は公休、×は希望休です。予定未設定・未公開とは別です。</p><div id="schedule-report-rows"></div></section>
 </div>
 <!-- schedule-workspace:end -->
 <div id="manager-tools-panel" data-workforce-pane="manager" role="tabpanel" aria-labelledby="manager-tab" hidden><div class="page-heading"><div><p class="eyebrow">管理者用</p><h1>管理 <span data-approval-badge class="approval-badge" hidden></span></h1><p class="subtle">勤務記録・申請の承認・従業員情報を管理します。</p></div></div>
@@ -155,7 +155,7 @@
 <div class="schedule-sheet-actions"><button id="schedule-management-sheet-create" type="button" disabled>該当月の入力シートを作成</button><a id="schedule-management-sheet-open" class="button secondary" href="#" target="_blank" rel="noopener" hidden>入力シートを開く</a></div>
 <!-- 作成確認は作成ボタン直下へ。公開・希望休の確認とは表示位置だけを分け、同じ保存確認を共用する。 -->
 <div id="schedule-management-sheet-confirm-slot"></div>
-<section class="management-section"><h3>シフトの公開</h3><input id="schedule-management-period" type="hidden" value="FIRST"><p id="schedule-management-phase" class="footnote"></p><p class="footnote">シートに記入した月全体を確認して公開します。希望休の受付期間や締切とは独立しています。空欄は未設定で、公休にはなりません。管理者が本人と確認済みの変更も、この公開で確定シフトへ反映します。本人からの未処理申請と重なる変更は止めてお知らせします。</p><button id="schedule-management-publish" type="button" disabled>公開</button><p id="schedule-management-publish-result" role="status" aria-live="polite"></p></section>
+<section class="management-section"><h3>シフトの公開</h3><input id="schedule-management-period" type="hidden" value="FIRST"><p id="schedule-management-phase" class="footnote"></p><p class="footnote">シートに記入した月全体を確認して公開します。希望休の受付期間や締切とは独立しています。空欄は未設定です。勤務欄に「公休」と入れると斜線（／）、「希望休」と入れると×になります。非公開備考への入力は不要です。管理者が本人と確認済みの変更も、この公開で確定シフトへ反映します。本人からの未処理申請と重なる変更は止めてお知らせします。</p><button id="schedule-management-publish" type="button" disabled>公開</button><p id="schedule-management-publish-result" role="status" aria-live="polite"></p></section>
 </section>
 <section id="schedule-management-requests-panel" role="tabpanel" aria-labelledby="schedule-management-requests-tab" hidden>
 <section class="management-section"><h3>希望休の締切を設定</h3><p class="footnote">開始日と終了日は、希望休を申請できるシフトの日付です。例：12/16〜12/31のシフト分を、12/6 23:59に締め切る。締切未設定の日は申請できます。重なる日には後から設定した締切を適用し、既に届いた申請は残します。シフトの作成・公開範囲は制限しません。</p><div class="filters"><label>対象シフトの開始日<input id="schedule-management-deadline-start" type="date" disabled></label><label>対象シフトの終了日<input id="schedule-management-deadline-end" type="date" disabled></label><label>申請の締切日時（日本時間）<input id="schedule-management-deadline" type="datetime-local" disabled></label></div><button id="schedule-management-deadline-save" type="button" disabled>この期間の締切を設定</button><div id="schedule-management-deadline-rules"></div></section>
@@ -471,11 +471,11 @@
   <script src="/workforce/common-affiliation-info.js?v=7b62d57fd35b45c4"></script>
 <script src="/workforce/company-employment-info.js?v=d0002636f53c361f"></script>
   <script src="/workforce/account-info.js?v=a80908d7b6d8ed6b"></script>
-  <script src="/workforce/schedule-view.js?v=f9752d64bb465dca"></script>
-  <script src="/workforce/schedule-report.js?v=782663387d99ebdb"></script>
-  <script src="/workforce/schedule.js?v=e0ec4e07a70c82db"></script>
+  <script src="/workforce/schedule-view.js?v=8d4448a9ca42af85"></script>
+  <script src="/workforce/schedule-report.js?v=4abfffe0ed464c31"></script>
+  <script src="/workforce/schedule.js?v=55bfc5648f95c199"></script>
   <script src="/workforce/schedule-management-contract.js?v=20261111-issues1"></script>
-  <script src="/workforce/schedule-management.js?v=5c577b99ee6acfef"></script>
+  <script src="/workforce/schedule-management.js?v=acec09c7f061e013"></script>
   <script src="/workforce/schedule-workspace.js?v=20261110-lazy-init1"></script>
   <script src="/workforce/layout.js?v=20261110-management1"></script>
   <script src="/workforce/admin-access.js?v=20261108-batch1"></script>

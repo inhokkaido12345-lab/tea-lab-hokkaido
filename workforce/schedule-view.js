@@ -55,7 +55,7 @@
   /** 確定シフトの共有区分だけから画面・印刷・PNG・CSVの表記を決める。
    * 旧版の休暇や希望休を備考から有給と推測しない。半日・時間休の勤務時刻は残す。 */
   function leaveLabel(plan){
-    if(plan.leaveType==='PUBLIC_OFF')return '公休';
+    if(plan.leaveType==='PUBLIC_OFF')return plan.requestedOff===true?'希望休':'公休';
     if(plan.leaveType==='LEAVE')return plan.paidLeave===true?'有給':'休暇';
     return '';
   }
@@ -80,7 +80,8 @@
           if(unpublished.has(day))return{day,text:'未公開',rest:'',note:'',state:'unpublished'};
           if(!p||p.plannedMinutes===null)return{day,text:'予定未設定',rest:'',note:p?.publicNote||'',state:'unset'};
           const work=compactWorkText(p.workIntervals,day);if(work)workDays++;
-          return{day,text:shiftLabel(p,work),rest:work?'休'+p.periods.reduce((n,q)=>n+q.breakMinutes,0)+'分':'',note:p.publicNote||'',state:work?'work':p.leaveType==='PUBLIC_OFF'?'off':'leave'};
+          // CSVと読み上げでは文字を残す。図形は画面・帳票で同じフラグから描画する。
+          return{day,text:shiftLabel(p,work),requestedOff:p.requestedOff===true,rest:work?'休'+p.periods.reduce((n,q)=>n+q.breakMinutes,0)+'分':'',note:p.publicNote||'',state:work?'work':p.leaveType==='PUBLIC_OFF'?'off':'leave'};
         });return{employeeCode,employeeName,workDays,cells};
       })});
     }
